@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>mk-live Quest 2 Test A2</title>
+<title>mk-live Quest 2 Test A3</title>
 <style>
 body{font-family:system-ui,sans-serif;background:#0b1020;color:#e8ecf8;margin:16px;line-height:1.45}
 .card{background:#141b33;border:1px solid #2a3560;border-radius:10px;padding:12px 14px;margin:12px 0}
@@ -12,8 +12,8 @@ button{font-size:1em;padding:10px 16px;border-radius:8px;border:0;background:#2b
 button:disabled{background:#445}
 canvas{background:#000;border-radius:6px}
 </style></head><body>
-<h2>mk-live — Quest 2 capability test A2</h2>
-<p>Run in Meta Quest Browser on the Quest 2, over HTTPS. Work through the three sections, then tap Copy results and paste the block back to Data.</p>
+<h2>mk-live — Quest 2 capability test A3</h2>
+<p>Run in Meta Quest Browser on the Quest 2, over HTTPS. A3 adds a real WebGL rendering layer (the A2 session never presented, and the browser withheld input). Inside VR the view is dark blue when idle and turns <b>green</b> while a drive command is ACTIVE. Work through the sections, then tap Copy results and paste the block back to Data.</p>
 
 <div class="card"><div class="big">1. Secure context &amp; WebCodecs (kart video)</div>
 <div id="t1">Checking…</div><div id="t1b"></div>
@@ -27,10 +27,12 @@ canvas{background:#000;border-radius:6px}
 <p><button id="xrBtn" disabled>Enter WebXR test</button></p>
 <pre id="xrlog">Not started.</pre>
 <div id="drive" class="big">Drive command: t=0 s=0 b=false (idle)</div>
-<p>Inside WebXR: hold BOTH controllers. Right thumbstick steers, right trigger = throttle, left trigger / grip = reverse, A/X = boost. The page records peak values and every input source it sees, pulses the right controller the first time a drive command goes ACTIVE, and shows the peaks here after you exit.</p></div>
+<p>Inside WebXR: hold BOTH controllers. Right thumbstick steers, right trigger = throttle, left trigger / grip = reverse, A/X = boost. The view turns green while a command is ACTIVE, the right controller pulses once, and peaks are recorded below after you exit.</p></div>
 
 <div class="card"><div class="big">Summary — tap Copy and paste back to Data</div>
 <button id="copyBtn">Copy results</button><pre id="summary"></pre></div>
+
+<canvas id="gl" width="64" height="64" style="display:none"></canvas>
 
 <script>
 const R={xrPeakT:0,xrPeakS:0,xrDriveActive:false,xrCensus:[],xrEvents:[]};
@@ -62,8 +64,8 @@ setInterval(()=>{
   else set('t2','warn','Seen, mapping="'+p.mapping+'". Move stick / pull triggers to confirm.');
   summ();
 },250);
-// 3 WebXR
-let xrSession=null;
+// 3 WebXR with a real rendering layer
+let xrSession=null, gl=null;
 (async()=>{
   if(!('xr' in navigator)){R.webxr=false;set('t3','fail','FAIL: navigator.xr missing.');summ();return;}
   try{
@@ -88,48 +90,60 @@ function census(session,tag){
 document.getElementById('xrBtn').onclick=async()=>{
   const log=document.getElementById('xrlog');
   try{
+    gl=document.getElementById('gl').getContext('webgl',{xrCompatible:true});
+    if(!gl) throw new Error('no WebGL context');
+    if(gl.makeXRCompatible) await gl.makeXRCompatible();
     xrSession=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor']});
-    R.xrEvents.push('session-started');
-    log.textContent='Session started. Recording input sources…';
+    await xrSession.updateRenderState({baseLayer:new XRWebGLLayer(xrSession,gl)});
+    R.xrEvents.push('session-started-with-layer');
+    log.textContent='Session started with rendering layer. Recording input sources…';
     xrSession.addEventListener('inputsourceschange',e=>{
       R.xrEvents.push('inputsourceschange +'+e.added.length+' -'+e.removed.length);
-      census(xrSession,'change');
-      summ();
+      census(xrSession,'change'); summ();
     });
-    xrSession.addEventListener('end',()=>{R.xrEvents.push('session-ended');summ();});
+    xrSession.addEventListener('end',()=>{R.xrEvents.push('session-ended');xrSession=null;summ();});
     census(xrSession,'start');
     let lastCensus=0, pulsed=false;
     xrSession.requestAnimationFrame(function loop(t,frame){
       if(!xrSession) return;
-      if(t-lastCensus>1000){lastCensus=t;census(xrSession,'tick');}
+      const session=frame.session;
+      // Render: bind the XR layer framebuffer and clear idle-blue / active-green.
+      const layer=session.renderState.baseLayer;
+      let active=false, t2=0, s2=0, boost=false;
       let right=null,left=null,anyGp=null;
-      for(const src of xrSession.inputSources){
+      for(const src of session.inputSources){
         if(!src.gamepad) continue;
-        anyGp=src; 
+        anyGp=src;
         if(src.handedness==='right') right=src;
         if(src.handedness==='left') left=src;
       }
       const use=right||anyGp;
       if(use){
         const g=use.gamepad;
-        const s=Math.round((g.axes[2]||0)*127);
+        s2=Math.round((g.axes[2]||0)*127);
         const trig=g.buttons[0]?g.buttons[0].value:0;
-        const boost=g.buttons[4]&&g.buttons[4].value>0.5;
-        let t2=Math.round(boost?127:trig*90);
+        boost=!!(g.buttons[4]&&g.buttons[4].value>0.5);
+        t2=Math.round(boost?127:trig*90);
         if(left&&use!==left){
           const lg=left.gamepad;
           const rev=(lg.buttons[0]?lg.buttons[0].value:0)||(lg.buttons[1]?lg.buttons[1].value:0);
           if(rev>0.05&&t2===0) t2=-Math.round(rev*90);
         }
         if(Math.abs(t2)>Math.abs(R.xrPeakT)) R.xrPeakT=t2;
-        if(Math.abs(s)>Math.abs(R.xrPeakS)) R.xrPeakS=s;
-        document.getElementById('drive').textContent='Drive command: t='+t2+' s='+s+' b='+!!boost+' '+(t2||s?'(ACTIVE — this would drive the kart)':'(idle)')+' | peaks t='+R.xrPeakT+' s='+R.xrPeakS;
-        if((t2||s)&&!pulsed){
+        if(Math.abs(s2)>Math.abs(R.xrPeakS)) R.xrPeakS=s2;
+        active=!!(t2||s2);
+        document.getElementById('drive').textContent='Drive command: t='+t2+' s='+s2+' b='+boost+' '+(active?'(ACTIVE — this would drive the kart)':'(idle)')+' | peaks t='+R.xrPeakT+' s='+R.xrPeakS;
+        if(active&&!pulsed){
           pulsed=true; R.xrDriveActive=true;
           R.xrSample={hand:use.handedness,axes:Array.from(g.axes),trigger:trig};
           try{const act=g.hapticActuators&&g.hapticActuators[0]; if(act) act.pulse(1.0,120);}catch(e){}
-          try{const gpAct=use.gamepad.hapticActuators;}catch(e){}
         }
+      }
+      if(t-lastCensus>1000){lastCensus=t;census(session,'tick');}
+      if(layer){
+        gl.bindFramebuffer(gl.FRAMEBUFFER,layer.framebuffer);
+        if(active) gl.clearColor(0.05,0.45,0.15,1); else gl.clearColor(0.04,0.07,0.22,1);
+        gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
       }
       summ();
       if(xrSession) xrSession.requestAnimationFrame(loop);
