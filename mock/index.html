@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mk-live-quest — Mock WebXR Cockpit v1</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#0b1020;color:#e8ecf8;margin:16px;line-height:1.45}
+.card{background:#141b33;border:1px solid #2a3560;border-radius:10px;padding:12px 14px;margin:12px 0}
+.big{font-size:1.15em;font-weight:600}
+.pass{color:#5ee07a}.fail{color:#ff6b6b}.warn{color:#ffd166}
+button{font-size:1em;padding:10px 16px;border-radius:8px;border:0;background:#2b6cff;color:#fff}
+button:disabled{background:#445}
+code{background:#0a0e1c;padding:1px 5px;border-radius:4px}
+</style></head><body>
+<h2>mk-live-quest — Mock WebXR Cockpit v1</h2>
+<div class="card">
+<p>Drives the paired kart from inside WebXR. Video: the kart's MJPEG stream on a quad in front of you. Controls (xr-standard): <b>right thumbstick</b> steers, <b>right trigger</b> throttle, <b>left trigger / grip</b> reverse, <b>A/X</b> boost. The kart stops if this page goes quiet for 0.6 s, and when the session ends.</p>
+<p>Base station expected at <code id="hostLabel">localhost:9000</code> (Quest cabled to the base station with <code>adb reverse tcp:9000 tcp:9000</code>). Override with <code>?host=HOST:PORT</code>.</p>
+<div id="status" class="big warn">Status: starting…</div>
+<p><button id="xrBtn" disabled>Enter VR cockpit</button></p>
+<div id="log" style="font-size:.9em;opacity:.85"></div>
+</div>
+<img id="vid" alt="" style="display:none">
+<canvas id="tex" width="1280" height="720" style="display:none"></canvas>
+<canvas id="gl" width="64" height="64" style="display:none"></canvas>
+
+<script>
+'use strict';
+const qs=new URLSearchParams(location.search);
+const HOST=qs.get('host')||'localhost:9000';
+document.getElementById('hostLabel').textContent=HOST;
+const statusEl=document.getElementById('status');
+const logEl=document.getElementById('log');
+let statusText='starting', statusCls='warn';
+function setStatus(txt,cls){ if(txt!==statusText){ statusText=txt; } statusCls=cls||statusCls; const want='Status: '+statusText; if(statusEl.textContent!==want){ statusEl.textContent=want; statusEl.className='big '+statusCls; } }
+function log(m){logEl.innerHTML+=m+'<br>';}
+
+// ---------- Drive WebSocket (same protocol as drive_web.py /ws) ----------
+let ws=null, wsOpen=false;
+function connectWS(){
+  try{ ws=new WebSocket('ws://'+HOST+'/ws'); }catch(e){ setStatus('stopped — WebSocket failed: '+e,'fail'); return; }
+  ws.onopen=()=>{ wsOpen=true; setStatus('connected — kart link up, not driving','pass'); log('WebSocket open to '+HOST); };
+  ws.onclose=()=>{ wsOpen=false; setStatus('stopped — link closed','fail'); };
+  ws.onerror=()=>{ wsOpen=false; setStatus('stopped — link error (is adb reverse running?)','fail'); };
+  ws.onmessage=()=>{}; // telemetry push from the server; v1 ignores it
+}
+let lastCmd={t:0,s:0,b:false};
+function sendCmd(t,s,b){
+  lastCmd={t:t,s:s,b:b};
+  if(wsOpen&&ws.readyState===1){ try{ ws.send(JSON.stringify(lastCmd)); }catch(e){} }
+}
+connectWS();
+
+// ---------- Video: MJPEG <img> -> canvas -> texture ----------
+const vid=document.getElementById('vid');
+vid.src='http://'+HOST+'/worker/video.mjpg';
+const texCanvas=document.getElementById('tex');
+const tctx=texCanvas.getContext('2d');
+let videoLive=false;
+vid.onload=()=>{ videoLive=true; };
+function paintTextureCanvas(driving){
+  // Draw the latest MJPEG frame (the img element holds the current frame of the multipart stream).
+  try{ tctx.drawImage(vid,0,0,1280,720); }catch(e){
+    tctx.fillStyle='#101828'; tctx.fillRect(0,0,1280,720);
+    tctx.fillStyle='#8fa3c8'; tctx.font='44px sans-serif'; tctx.fillText('Waiting for kart video…',380,360);
+  }
+  // Status strip (the one status line, visible in VR)
+  tctx.fillStyle='rgba(5,8,18,0.82)'; tctx.fillRect(0,0,1280,54);
+  tctx.fillStyle= driving? '#5ee07a' : '#ffd166';
+  tctx.font='30px sans-serif';
+  tctx.fillText('mk-live-quest  •  '+statusText+'  •  t='+lastCmd.t+' s='+lastCmd.s+(lastCmd.b?' BOOST':''),18,38);
+}
+
+// ---------- WebXR ----------
+let xrSession=null, gl=null, prog=null, texObj=null, uMVP=null, uTex=null, aPos=null, aUV=null;
+const VS=`attribute vec3 p; attribute vec2 uv; uniform mat4 mvp; varying vec2 vuv;
+void main(){ vuv=uv; gl_Position=mvp*vec4(p,1.0); }`;
+const FS=`precision mediump float; varying vec2 vuv; uniform sampler2D tx;
+void main(){ gl_FragColor=texture2D(tx,vuv); }`;
+function makeShader(type,src){ const sh=gl.createShader(type); gl.shaderSource(sh,src); gl.compileShader(sh); return sh; }
+function initGL(){
+  gl=document.getElementById('gl').getContext('webgl',{xrCompatible:true});
+  if(!gl) return false;
+  prog=gl.createProgram();
+  gl.attachShader(prog,makeShader(gl.VERTEX_SHADER,VS));
+  gl.attachShader(prog,makeShader(gl.FRAGMENT_SHADER,FS));
+  gl.linkProgram(prog); gl.useProgram(prog);
+  // Quad: 2.4 m x 1.35 m at z=-2.3 (16:9)
+  const hw=1.2, hh=0.675, z=-2.3, y=0.05;
+  const verts=new Float32Array([
+    -hw,y-hh,z, 0,1,   hw,y-hh,z, 1,1,   -hw,y+hh,z, 0,0,
+     hw,y-hh,z, 1,1,   hw,y+hh,z, 1,0,   -hw,y+hh,z, 0,0 ]);
+  const buf=gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,buf); gl.bufferData(gl.ARRAY_BUFFER,verts,gl.STATIC_DRAW);
+  aPos=gl.getAttribLocation(prog,'p'); aUV=gl.getAttribLocation(prog,'uv');
+  gl.enableVertexAttribArray(aPos); gl.vertexAttribPointer(aPos,3,gl.FLOAT,false,20,0);
+  gl.enableVertexAttribArray(aUV);  gl.vertexAttribPointer(aUV,2,gl.FLOAT,false,20,12);
+  uMVP=gl.getUniformLocation(prog,'mvp'); uTex=gl.getUniformLocation(prog,'tx');
+  texObj=gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D,texObj);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  gl.uniform1i(uTex,0);
+  return true;
+}
+// Minimal mat4 helpers (column-major): out = proj * view
+function mul(a,b){ const o=new Float32Array(16);
+  for(let c=0;c<4;c++) for(let r=0;r<4;r++){ let s=0; for(let k=0;k<4;k++) s+=a[k*4+r]*b[c*4+k]; o[c*4+r]=s; }
+  return o; }
+
+(async()=>{
+  if(!('xr' in navigator)){ setStatus('stopped — no WebXR in this browser','fail'); return; }
+  try{
+    const ok=await navigator.xr.isSessionSupported('immersive-vr');
+    if(!ok){ setStatus('stopped — immersive-vr not supported here','fail'); return; }
+    document.getElementById('xrBtn').disabled=false;
+    if(wsOpen) setStatus('connected — ready to enter VR','pass');
+  }catch(e){ setStatus('stopped — WebXR check errored','fail'); }
+})();
+
+document.getElementById('xrBtn').onclick=async()=>{
+  try{
+    if(!gl&&!initGL()){ setStatus('stopped — WebGL unavailable','fail'); return; }
+    if(gl.makeXRCompatible) await gl.makeXRCompatible();
+    xrSession=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor']});
+    await xrSession.updateRenderState({baseLayer:new XRWebGLLayer(xrSession,gl)});
+    xrSession.addEventListener('end',()=>{
+      sendCmd(0,0,false);
+      xrSession=null;
+      setStatus(wsOpen?'connected — session ended, kart stopped':'stopped — link closed', wsOpen?'warn':'fail');
+    });
+    setStatus('driving — session live','pass');
+    let lastSend=0;
+    xrSession.requestAnimationFrame(function loop(t,frame){
+      if(!xrSession) return;
+      const session=frame.session;
+      // --- input (xr-standard, same mapping as Test A3) ---
+      let right=null,left=null,anyGp=null;
+      for(const src of session.inputSources){
+        if(!src.gamepad) continue;
+        anyGp=src;
+        if(src.handedness==='right') right=src;
+        if(src.handedness==='left') left=src;
+      }
+      let t2=0,s2=0,b2=false;
+      const use=right||anyGp;
+      if(use){
+        const g=use.gamepad;
+        s2=Math.round((g.axes[2]||0)*127);
+        const trig=g.buttons[0]?g.buttons[0].value:0;
+        b2=!!(g.buttons[4]&&g.buttons[4].value>0.5);
+        t2=Math.round(b2?127:trig*90);
+        if(left&&use!==left){
+          const lg=left.gamepad;
+          const rev=(lg.buttons[0]?lg.buttons[0].value:0)||(lg.buttons[1]?lg.buttons[1].value:0);
+          if(rev>0.05&&t2===0) t2=-Math.round(rev*90);
+        }
+      }
+      // --- send at ~30 Hz (hud.js parity; server deadman is 0.6 s) ---
+      if(t-lastSend>=33){ lastSend=t; sendCmd(t2,s2,b2); }
+      setStatus(t2||s2?'driving':'connected — session live, idle', (t2||s2)?'pass':'warn');
+      // --- render ---
+      paintTextureCanvas(!!(t2||s2));
+      gl.bindTexture(gl.TEXTURE_2D,texObj);
+      try{ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,texCanvas); }catch(e){}
+      const layer=session.renderState.baseLayer;
+      gl.bindFramebuffer(gl.FRAMEBUFFER,layer.framebuffer);
+      gl.clearColor(0.03,0.04,0.10,1); gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+      // Reference space: request once, lazily
+      if(!loop.refSpace){ session.requestReferenceSpace('local').then(rs=>{ loop.refSpace=rs; }); }
+      const vp=loop.refSpace? frame.getViewerPose(loop.refSpace): null;
+      if(vp){
+        for(const view of vp.views){
+          const vport=layer.getViewport(view);
+          gl.viewport(vport.x,vport.y,vport.width,vport.height);
+          const mvp=mul(view.projectionMatrix, view.transform.inverse.matrix);
+          gl.uniformMatrix4fv(uMVP,false,mvp);
+          gl.drawArrays(gl.TRIANGLES,0,6);
+        }
+      }
+      if(xrSession) xrSession.requestAnimationFrame(loop);
+    });
+  }catch(e){ setStatus('stopped — session failed: '+e,'fail'); }
+};
+</script></body></html>
