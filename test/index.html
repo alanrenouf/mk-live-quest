@@ -1,40 +1,41 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>mk-live Quest 2 Test</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mk-live Quest 2 Test A2</title>
 <style>
-body{background:#0b1020;color:#e8ecf1;font-family:system-ui,sans-serif;margin:24px;line-height:1.45}
-h1{font-size:22px} .card{background:#161d33;border:1px solid #2a3658;border-radius:12px;padding:14px;margin:12px 0}
-.pass{color:#4ade80}.fail{color:#f87171}.warn{color:#fbbf24}.unk{color:#94a3b8}
-button{background:#2563eb;color:#fff;border:0;border-radius:8px;padding:10px 16px;font-size:16px;margin:6px 6px 6px 0}
-pre{background:#0a0e1a;padding:10px;border-radius:8px;white-space:pre-wrap;word-break:break-all}
-.big{font-size:20px;font-weight:700}
-canvas{background:#000;width:100%;max-width:640px;height:auto;border-radius:8px}
+body{font-family:system-ui,sans-serif;background:#0b1020;color:#e8ecf8;margin:16px;line-height:1.45}
+.card{background:#141b33;border:1px solid #2a3560;border-radius:10px;padding:12px 14px;margin:12px 0}
+.big{font-size:1.15em;font-weight:600}
+.pass{color:#5ee07a}.fail{color:#ff6b6b}.warn{color:#ffd166}
+pre{white-space:pre-wrap;word-break:break-all;background:#0a0e1c;padding:8px;border-radius:6px;font-size:.82em}
+button{font-size:1em;padding:10px 16px;border-radius:8px;border:0;background:#2b6cff;color:#fff}
+button:disabled{background:#445}
+canvas{background:#000;border-radius:6px}
 </style></head><body>
-<h1>mk-live — Quest 2 capability test</h1>
-<p>Open this page in <b>Meta Quest Browser</b> on the Quest 2. It checks, in order, the exact things mk-live's cockpit needs. No kart is needed for this test.</p>
+<h2>mk-live — Quest 2 capability test A2</h2>
+<p>Run in Meta Quest Browser on the Quest 2, over HTTPS. Work through the three sections, then tap Copy results and paste the block back to Data.</p>
 
-<div class="card"><div class="big">1. Secure context &amp; WebCodecs (low-latency video)</div>
-<div id="t1" class="unk">Running…</div><canvas id="cv" width="640" height="360"></canvas>
-<div id="t1b" class="unk"></div></div>
+<div class="card"><div class="big">1. Secure context &amp; WebCodecs (kart video)</div>
+<div id="t1">Checking…</div><div id="t1b"></div>
+<canvas id="cv" width="640" height="360" style="width:320px;height:180px"></canvas></div>
 
 <div class="card"><div class="big">2. Standard gamepad (Bluetooth controller)</div>
-<div id="t2" class="unk">Polling navigator.getGamepads()… Move the left stick / pull R2 if a pad is paired.</div><pre id="pad"></pre></div>
+<div id="t2">Checking…</div><pre id="pad">No standard gamepads seen yet.</pre></div>
 
 <div class="card"><div class="big">3. WebXR + Quest Touch controllers</div>
-<div id="t3" class="unk">Checking navigator.xr…</div>
-<button id="xrBtn" disabled>Enter WebXR test</button>
-<pre id="xrlog"></pre>
+<div id="t3">Checking…</div>
+<p><button id="xrBtn" disabled>Enter WebXR test</button></p>
+<pre id="xrlog">Not started.</pre>
 <div id="drive" class="big">Drive command: t=0 s=0 b=false (idle)</div>
-<p>Inside WebXR: right thumbstick steers, right trigger = throttle, left trigger / grip = reverse, A/X = boost. Watch the drive command change.</p></div>
+<p>Inside WebXR: hold BOTH controllers. Right thumbstick steers, right trigger = throttle, left trigger / grip = reverse, A/X = boost. The page records peak values and every input source it sees, pulses the right controller the first time a drive command goes ACTIVE, and shows the peaks here after you exit.</p></div>
 
 <div class="card"><div class="big">Summary — tap Copy and paste back to Data</div>
 <button id="copyBtn">Copy results</button><pre id="summary"></pre></div>
 
 <script>
-const R={};
+const R={xrPeakT:0,xrPeakS:0,xrDriveActive:false,xrCensus:[],xrEvents:[]};
 function set(id,cls,txt){const e=document.getElementById(id);e.className=cls;e.textContent=txt;}
-function summ(){document.getElementById('summary').textContent=JSON.stringify({ua:navigator.userAgent,secure:isSecureContext,...R},null,2);}
+function summ(){try{document.getElementById('summary').textContent=JSON.stringify({ua:navigator.userAgent,secure:isSecureContext,...R},null,2);}catch(e){}}
 // 1 WebCodecs
 (async()=>{
   R.secureContext=!!window.isSecureContext;
@@ -45,10 +46,9 @@ function summ(){document.getElementById('summary').textContent=JSON.stringify({u
     R.webcodecs=!!s.supported; R.webcodecsConfig=s.supported?cfg.codec:'unsupported';
     set('t1',s.supported?'pass':'fail', s.supported?'PASS: VideoDecoder supports H.264 1280x720 (hardware preferred). Secure context = '+window.isSecureContext
       :'FAIL: H.264 1280x720 not supported by VideoDecoder.');
-    // Tiny decode sanity: draw a test pattern so user sees canvas alive
     const c=document.getElementById('cv').getContext('2d');c.fillStyle='#123';c.fillRect(0,0,640,360);c.fillStyle='#fff';c.font='24px sans-serif';c.fillText('Canvas OK — video would render here',30,180);
     set('t1b','pass','Canvas rendering OK.');
-  }catch(e){R.webcodecs=false;R.webcodecsError=String(e);set('t1','fail','FAIL: VideoDecoder check errored: '+e);}
+  }catch(e){R.webcodecs=false;R.webcodecsError=String(e);set('t1','fail','FAIL: WebCodecs check errored: '+e);}
   summ();
 })();
 // 2 Standard gamepad
@@ -63,7 +63,7 @@ setInterval(()=>{
   summ();
 },250);
 // 3 WebXR
-let xrSession=null,xrSources=[];
+let xrSession=null;
 (async()=>{
   if(!('xr' in navigator)){R.webxr=false;set('t3','fail','FAIL: navigator.xr missing.');summ();return;}
   try{
@@ -73,31 +73,68 @@ let xrSession=null,xrSources=[];
   }catch(e){R.webxr=false;set('t3','fail','FAIL: WebXR check errored: '+e);}
   summ();
 })();
+function census(session,tag){
+  const list=[];
+  for(const src of session.inputSources){
+    list.push({tag:tag,hand:src.handedness,mode:src.targetRayMode,profiles:src.profiles||[],
+      hasGamepad:!!src.gamepad,
+      axes:src.gamepad?src.gamepad.axes.length:0,
+      buttons:src.gamepad?src.gamepad.buttons.length:0,
+      mapping:src.gamepad?src.gamepad.mapping:null});
+  }
+  if(list.length) R.xrCensus.push(...list);
+  if(R.xrCensus.length>60) R.xrCensus.splice(0,R.xrCensus.length-60);
+}
 document.getElementById('xrBtn').onclick=async()=>{
   const log=document.getElementById('xrlog');
   try{
     xrSession=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor']});
-    log.textContent='Session started. Reading inputSources each frame…';
+    R.xrEvents.push('session-started');
+    log.textContent='Session started. Recording input sources…';
+    xrSession.addEventListener('inputsourceschange',e=>{
+      R.xrEvents.push('inputsourceschange +'+e.added.length+' -'+e.removed.length);
+      census(xrSession,'change');
+      summ();
+    });
+    xrSession.addEventListener('end',()=>{R.xrEvents.push('session-ended');summ();});
+    census(xrSession,'start');
+    let lastCensus=0, pulsed=false;
     xrSession.requestAnimationFrame(function loop(t,frame){
-      const out=[];
+      if(!xrSession) return;
+      if(t-lastCensus>1000){lastCensus=t;census(xrSession,'tick');}
+      let right=null,left=null,anyGp=null;
       for(const src of xrSession.inputSources){
         if(!src.gamepad) continue;
-        const g=src.gamepad;
-        out.push({hand:src.handedness,mapping:g.mapping,axes:g.axes.map(v=>+v.toFixed(2)),buttons:g.buttons.map(b=>+b.value.toFixed(2))});
-        if(src.handedness==='right'||xrSession.inputSources.length===1){
-          const s=Math.round((g.axes[2]||0)*127);
-          const trig=g.buttons[0]?g.buttons[0].value:0;
-          const boost=g.buttons[4]&&g.buttons[4].value>0.5;
-          const t=Math.round(boost?127:trig*90);
-          document.getElementById('drive').textContent='Drive command: t='+t+' s='+s+' b=false '+(t||s?'(ACTIVE — this would drive the kart)':'(idle)');
-          if(t||s){R.xrDriveActive=true;R.xrSample={hand:src.handedness,axes:g.axes,trigger:trig};}
+        anyGp=src; 
+        if(src.handedness==='right') right=src;
+        if(src.handedness==='left') left=src;
+      }
+      const use=right||anyGp;
+      if(use){
+        const g=use.gamepad;
+        const s=Math.round((g.axes[2]||0)*127);
+        const trig=g.buttons[0]?g.buttons[0].value:0;
+        const boost=g.buttons[4]&&g.buttons[4].value>0.5;
+        let t2=Math.round(boost?127:trig*90);
+        if(left&&use!==left){
+          const lg=left.gamepad;
+          const rev=(lg.buttons[0]?lg.buttons[0].value:0)||(lg.buttons[1]?lg.buttons[1].value:0);
+          if(rev>0.05&&t2===0) t2=-Math.round(rev*90);
+        }
+        if(Math.abs(t2)>Math.abs(R.xrPeakT)) R.xrPeakT=t2;
+        if(Math.abs(s)>Math.abs(R.xrPeakS)) R.xrPeakS=s;
+        document.getElementById('drive').textContent='Drive command: t='+t2+' s='+s+' b='+!!boost+' '+(t2||s?'(ACTIVE — this would drive the kart)':'(idle)')+' | peaks t='+R.xrPeakT+' s='+R.xrPeakS;
+        if((t2||s)&&!pulsed){
+          pulsed=true; R.xrDriveActive=true;
+          R.xrSample={hand:use.handedness,axes:Array.from(g.axes),trigger:trig};
+          try{const act=g.hapticActuators&&g.hapticActuators[0]; if(act) act.pulse(1.0,120);}catch(e){}
+          try{const gpAct=use.gamepad.hapticActuators;}catch(e){}
         }
       }
-      if(out.length) log.textContent=JSON.stringify(out,null,2);
       summ();
-      xrSession.requestAnimationFrame(loop);
+      if(xrSession) xrSession.requestAnimationFrame(loop);
     });
-  }catch(e){log.textContent='WebXR session failed: '+e+'\nNote: WebXR needs HTTPS — if you opened this over a plain LAN http:// address, that alone explains this.';}
+  }catch(e){log.textContent='WebXR session failed: '+e;}
 };
 document.getElementById('copyBtn').onclick=async()=>{try{await navigator.clipboard.writeText(document.getElementById('summary').textContent);}catch(e){}};
 summ();
