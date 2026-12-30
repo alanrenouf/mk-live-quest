@@ -81,7 +81,7 @@ driving the kart around the room:
 kart ──Wi-Fi (OpenKart AP)──▶ base station PC running mk-live
                                    │ cockpit on :9000, video on :9001
                                    │ mock server (serve.py) on :9002
-                                   ▼ adb reverse over USB or Wi-Fi
+                                   ▼ adb reverse, or direct HTTPS
                              Quest 2 browser (WebXR)
                              localhost page + same-origin video proxy
                              drive commands over ws://localhost:19000/ws
@@ -107,23 +107,30 @@ browser goes quiet for 0.6 seconds, the kart stops.
   station (or any machine that can reach the base station's ports).
 - The kart powered on and in range.
 
-### Steps
+### Two ways to connect the Quest
+
+WebXR only runs in a secure context, so the page must reach the Quest
+as either localhost or HTTPS. There are two ways to arrange that, and
+both start the same way:
 
 1. Start mk-live on the base station as usual and confirm the kart is
    connected in the stock cockpit.
-2. Copy this repo's `mock/` folder to the base station and run the server
-   from inside it:
+2. Copy this repo's `mock/` folder to the base station.
+
+#### Route A — adb reverse (the page counts as localhost)
+
+3. Run the server from inside the mock folder:
 
    ```
    cd mock
    python3 serve.py
    ```
 
-   It listens on port 9002 and proxies the video and status from mk-live
-   on the same machine.
-3. Connect the Quest by USB (or use Wi-Fi adb after `adb tcpip 5555`) and
-   set up the three port reverses. Port 9000 is already taken on the Quest
-   itself, so the cockpit is reached on a high port:
+   It listens on port 9002, proxies the video and status from mk-live
+   on the same machine, and relays the drive WebSocket.
+4. Connect the Quest by USB (or use Wi-Fi adb after `adb tcpip 5555`)
+   and set up the three port reverses. Port 9000 is already taken on
+   the Quest itself, so the cockpit is reached on a high port:
 
    ```
    adb reverse tcp:19000 tcp:9000
@@ -132,43 +139,46 @@ browser goes quiet for 0.6 seconds, the kart stops.
    ```
 
    With Wi-Fi adb, add `-s <quest-ip>:5555` to each command.
-4. In Quest Browser, open:
+5. In Quest Browser, open:
 
    ```
    http://localhost:19002/?host=localhost:19000
    ```
 
-   `localhost` is a secure context, so WebXR is allowed even though the
-   page is plain HTTP. Check the live kart picture shows on the 2D page,
-   then tap **Enter VR**.
-5. Drive.
+   `localhost` is a secure context, so WebXR is allowed even though
+   the page is plain HTTP. Check the live kart picture shows on the
+   2D page, then tap **Enter VR**.
+6. Drive.
 
-### Serving it over HTTPS (no adb)
+The cost of this route: the reverses live in the headset's adb
+session, so restarting the Quest drops them and they have to be set
+up again before the next drive.
 
-adb is only in the steps above because WebXR needs a secure context,
-and the reverse makes the page count as localhost. Give the base
-station a name with a real certificate instead, and the headset needs
-no tether at all:
+#### Route B — HTTPS (no adb)
 
-1. Point a DNS name you control at the base station's LAN address.
+Give the base station a name with a real certificate, and the headset
+needs no tether at all:
+
+3. Point a DNS name you control at the base station's LAN address.
    (This project uses a public A record to a private address; it only
    has to resolve on your own network.)
-2. Get a Let's Encrypt certificate for the name. With no inbound
+4. Get a Let's Encrypt certificate for the name. With no inbound
    access, use the DNS challenge — acme.sh in manual DNS mode works,
    at the price of a manual renewal every few months.
-3. Start the server with the certificate:
+5. Run the server with the certificate:
 
    ```
+   cd mock
    MKLIVE_PORT=9443 MKLIVE_CERT=fullchain.pem MKLIVE_KEY=key.pem python3 serve.py
    ```
 
-4. Open `https://your-name:9443/` in Quest Browser and drive.
+6. Open `https://your-name:9443/` in Quest Browser and drive.
 
 The page derives every address from its own origin, and serve.py
 relays the drive WebSocket, because a secure page may only open wss
 sockets and mk-live does not speak TLS. On the project machine this
-route is live and verified from the server side; the adb route above
-remains as a fallback.
+route is live and verified from the server side, and it survives
+headset restarts; its only chore is the certificate renewal.
 
 ### Controls
 
