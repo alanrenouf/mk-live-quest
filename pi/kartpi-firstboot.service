@@ -1,0 +1,12 @@
+[Unit]
+Description=kartpi first-boot setup (runs once)
+After=local-fs.target
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/kartpi-firstboot.sh
+RemainAfterExit=no
+
+[Install]
+WantedBy=multi-user.target

@@ -1,184 +1,1113 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8">
+<html lang="en">
+<head>
+<meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>mk-live-quest — Mock WebXR Cockpit v1</title>
+<title>mk-live-quest — Mock WebXR Cockpit v3.7</title>
 <style>
-body{font-family:system-ui,sans-serif;background:#0b1020;color:#e8ecf8;margin:16px;line-height:1.45}
-.card{background:#141b33;border:1px solid #2a3560;border-radius:10px;padding:12px 14px;margin:12px 0}
-.big{font-size:1.15em;font-weight:600}
-.pass{color:#5ee07a}.fail{color:#ff6b6b}.warn{color:#ffd166}
-button{font-size:1em;padding:10px 16px;border-radius:8px;border:0;background:#2b6cff;color:#fff}
-button:disabled{background:#445}
-code{background:#0a0e1c;padding:1px 5px;border-radius:4px}
-</style></head><body>
-<h2>mk-live-quest — Mock WebXR Cockpit v1</h2>
-<div class="card">
-<p>Drives the paired kart from inside WebXR. Video: the kart's MJPEG stream on a quad in front of you. Controls (xr-standard): <b>right thumbstick</b> steers, <b>right trigger</b> throttle, <b>left trigger / grip</b> reverse, <b>A/X</b> boost. The kart stops if this page goes quiet for 0.6 s, and when the session ends.</p>
-<p>Base station expected at <code id="hostLabel">localhost:9000</code> (Quest cabled to the base station with <code>adb reverse tcp:9000 tcp:9000</code>). Override with <code>?host=HOST:PORT</code>.</p>
-<div id="status" class="big warn">Status: starting…</div>
-<p><button id="xrBtn" disabled>Enter VR cockpit</button></p>
-<div id="log" style="font-size:.9em;opacity:.85"></div>
+  body { font-family: system-ui, sans-serif; margin: 0; min-height: 100vh;
+         background: linear-gradient(180deg, #2b6cb0 0%, #63a4d6 34%, #7cb342 34.2%, #558b2f 100%);
+         color: #fff; text-align: center; }
+  .checker { height: 26px;
+             background: repeating-conic-gradient(#111 0% 25%, #f5f5f5 0% 50%) 0 0/26px 26px; }
+  h1 { display: inline-block; margin: 1.4rem auto 0.4rem; padding: 0.45rem 1.6rem;
+       background: #d90429; border: 4px solid #ffc72c; border-radius: 999px;
+       font-size: 1.9rem; font-weight: 800; letter-spacing: 0.04em;
+       text-shadow: 2px 2px 0 rgba(0,0,0,0.35); box-shadow: 0 4px 0 rgba(0,0,0,0.3); }
+  h1 small { font-size: 1rem; font-weight: 600; opacity: 0.85; }
+  .tag { margin: 0.3rem auto 1rem; font-weight: 600; text-shadow: 1px 1px 0 rgba(0,0,0,0.4); }
+  #enter { font-size: 1.5rem; font-weight: 800; letter-spacing: 0.05em;
+           padding: 0.8rem 2.6rem; margin: 0.6rem auto 1rem; cursor: pointer;
+           color: #fff; background: #d90429; border: 4px solid #ffc72c; border-radius: 999px;
+           box-shadow: 0 5px 0 rgba(0,0,0,0.35); text-shadow: 1px 1px 0 rgba(0,0,0,0.35); }
+  #enter:disabled { opacity: 0.45; cursor: default; box-shadow: none; }
+  #enter:not(:disabled):active { transform: translateY(3px); box-shadow: 0 2px 0 rgba(0,0,0,0.35); }
+  #preview { max-width: 620px; width: 92%; background: #000; border: 6px solid #111;
+             border-radius: 10px; box-shadow: 0 6px 0 rgba(0,0,0,0.3); }
+  .row { display: flex; gap: 1rem; justify-content: center; align-items: flex-start;
+         flex-wrap: wrap; padding: 0 0.6rem; }
+  .ctl { background: rgba(10, 14, 20, 0.88); border: 3px solid #ffc72c; border-radius: 12px;
+         padding: 0.7rem 1.1rem 0.9rem; text-align: left; min-width: 210px; }
+  .ctl h2 { margin: 0 0 0.5rem; font-size: 1rem; letter-spacing: 0.08em; color: #ffd94d; }
+  .ctl p { margin: 0.35rem 0; font-size: 0.95rem; font-weight: 600; }
+  .ctl b { color: #ffd94d; font-weight: 800; }
+  details { max-width: 720px; margin: 1.2rem auto 2rem; text-align: left;
+            background: rgba(10, 14, 20, 0.88); border-radius: 10px; padding: 0.6rem 1rem; }
+  summary { cursor: pointer; font-weight: 700; color: #ffd94d; }
+  #dbg, #log { white-space: pre-wrap; font-family: monospace; font-size: 0.82rem; color: #cfe3f5; }
+</style>
+</head>
+<body>
+<div class="checker"></div>
+<h1>MARIO KART LIVE &mdash; VR COCKPIT <small>v3.7</small></h1>
+<p class="tag">Drive the real kart from inside the Quest.</p>
+<br>
+<button id="enter" disabled>Enter VR</button>
+<div class="row">
+  <img id="preview" alt="Kart camera preview">
+  <aside class="ctl">
+    <h2>CONTROLS</h2>
+    <p><b>Right stick</b> &mdash; steer</p>
+    <p><b>Stick up</b> &mdash; accelerate</p>
+    <p><b>Stick down</b> &mdash; reverse</p>
+    <p><b>A button</b> &mdash; boost</p>
+  </aside>
 </div>
-<img id="vid" alt="" style="display:none">
-<canvas id="tex" width="1280" height="720" style="display:none"></canvas>
-<canvas id="gl" width="64" height="64" style="display:none"></canvas>
+<details>
+  <summary>Debug</summary>
+  <div id="dbg">starting&hellip;</div>
+  <div id="log"></div>
+</details>
 
 <script>
 'use strict';
-const qs=new URLSearchParams(location.search);
-const HOST=qs.get('host')||'localhost:9000';
-document.getElementById('hostLabel').textContent=HOST;
-const statusEl=document.getElementById('status');
-const logEl=document.getElementById('log');
-let statusText='starting', statusCls='warn';
-function setStatus(txt,cls){ if(txt!==statusText){ statusText=txt; } statusCls=cls||statusCls; const want='Status: '+statusText; if(statusEl.textContent!==want){ statusEl.textContent=want; statusEl.className='big '+statusCls; } }
-function log(m){logEl.innerHTML+=m+'<br>';}
+// ---------------------------------------------------------------------------
+// Config: the cockpit page is served same-origin by serve.py on the
+// Alienware, which proxies /video.mjpg and /status from mk-live so the
+// canvases are not cross-origin tainted. The drive WebSocket goes direct
+// to mk-live (WebSocket has no same-origin restriction).
+// ---------------------------------------------------------------------------
+const params = new URLSearchParams(location.search);
+const HOST = params.get('host') || 'localhost:9000';
+const PAGE_HOST = location.host || 'localhost:9002';
+const MJPEG_URL = 'http://' + PAGE_HOST + '/video.mjpg';
+const STATUS_URL = 'http://' + PAGE_HOST + '/status';
+const BACKDROP_URL = 'http://' + PAGE_HOST + '/backdrop';
+const WS_URL = 'ws://' + HOST + '/ws';
 
-// ---------- Drive WebSocket (same protocol as drive_web.py /ws) ----------
-let ws=null, wsOpen=false;
-function connectWS(){
-  try{ ws=new WebSocket('ws://'+HOST+'/ws'); }catch(e){ setStatus('stopped — WebSocket failed: '+e,'fail'); return; }
-  ws.onopen=()=>{ wsOpen=true; setStatus('connected — kart link up, not driving','pass'); log('WebSocket open to '+HOST); };
-  ws.onclose=()=>{ wsOpen=false; setStatus('stopped — link closed','fail'); };
-  ws.onerror=()=>{ wsOpen=false; setStatus('stopped — link error (is adb reverse running?)','fail'); };
-  ws.onmessage=()=>{}; // telemetry push from the server; v1 ignores it
-}
-let lastCmd={t:0,s:0,b:false};
-function sendCmd(t,s,b){
-  lastCmd={t:t,s:s,b:b};
-  if(wsOpen&&ws.readyState===1){ try{ ws.send(JSON.stringify(lastCmd)); }catch(e){} }
+const logEl = document.getElementById('log');
+const dbgEl = document.getElementById('dbg');
+function log(msg) { logEl.textContent += msg + '\n'; }
+
+// MJPEG feed via an <img>: assigning multipart src to a <video> element
+// does not work in Quest Browser; an <img> does.
+const img = new Image();
+img.src = MJPEG_URL;
+const preview = document.getElementById('preview');
+preview.src = MJPEG_URL;
+
+// ---------------------------------------------------------------------------
+// State
+// ---------------------------------------------------------------------------
+let ws = null;
+let wsState = 'closed';
+let statusLine = 'stopped';
+let telem = null;        // latest telemetry snapshot from the drive WebSocket
+let kart = null;         // latest /api/status kart object
+let vidstat = null;      // latest /api/status video object
+let lastSent = { t: 0, s: 0 };
+let sentNonZero = 0;
+let texErr = 0;
+let xrSourcesSummary = 'none';
+let firstActiveDone = false;
+
+function clamp127(v) { return Math.max(-127, Math.min(127, Math.round(v))); }
+
+function connectWS() {
+  try { ws = new WebSocket(WS_URL); } catch (e) { wsState = 'error'; return; }
+  wsState = 'connecting';
+  ws.onopen = () => { wsState = 'open'; };
+  ws.onclose = () => { wsState = 'closed'; ws = null; setTimeout(connectWS, 1000); };
+  ws.onerror = () => { wsState = 'error'; };
+  ws.onmessage = (ev) => {
+    try {
+      const m = JSON.parse(ev.data);
+      if (m && m.telem) telem = m.telem;
+    } catch (e) { /* not JSON: ignore */ }
+  };
 }
 connectWS();
 
-// ---------- Video: MJPEG <img> -> canvas -> texture ----------
-const vid=document.getElementById('vid');
-vid.src='http://'+HOST+'/worker/video.mjpg';
-const texCanvas=document.getElementById('tex');
-const tctx=texCanvas.getContext('2d');
-let videoLive=false;
-vid.onload=()=>{ videoLive=true; };
-function paintTextureCanvas(driving){
-  // Draw the latest MJPEG frame (the img element holds the current frame of the multipart stream).
-  try{ tctx.drawImage(vid,0,0,1280,720); }catch(e){
-    tctx.fillStyle='#101828'; tctx.fillRect(0,0,1280,720);
-    tctx.fillStyle='#8fa3c8'; tctx.font='44px sans-serif'; tctx.fillText('Waiting for kart video…',380,360);
+async function pollStatus() {
+  try {
+    const r = await fetch(STATUS_URL);
+    if (r.ok) {
+      const j = await r.json();
+      kart = j.kart || null;
+      vidstat = j.video || null;
+    }
+  } catch (e) { /* base station unreachable: keep last values */ }
+  setTimeout(pollStatus, 2000);
+}
+pollStatus();
+
+function sendDrive(cmd) {
+  lastSent = cmd;
+  if (cmd.t !== 0 || cmd.s !== 0) sentNonZero++;
+  if (ws && ws.readyState === 1) {
+    ws.send(JSON.stringify({ t: cmd.t, s: cmd.s, b: false }));
   }
-  // Status strip (the one status line, visible in VR)
-  tctx.fillStyle='rgba(5,8,18,0.82)'; tctx.fillRect(0,0,1280,54);
-  tctx.fillStyle= driving? '#5ee07a' : '#ffd166';
-  tctx.font='30px sans-serif';
-  tctx.fillText('mk-live-quest  •  '+statusText+'  •  t='+lastCmd.t+' s='+lastCmd.s+(lastCmd.b?' BOOST':''),18,38);
 }
 
-// ---------- WebXR ----------
-let xrSession=null, gl=null, prog=null, texObj=null, uMVP=null, uTex=null, aPos=null, aUV=null;
-const VS=`attribute vec3 p; attribute vec2 uv; uniform mat4 mvp; varying vec2 vuv;
-void main(){ vuv=uv; gl_Position=mvp*vec4(p,1.0); }`;
-const FS=`precision mediump float; varying vec2 vuv; uniform sampler2D tx;
-void main(){ gl_FragColor=texture2D(tx,vuv); }`;
-function makeShader(type,src){ const sh=gl.createShader(type); gl.shaderSource(sh,src); gl.compileShader(sh); return sh; }
-function initGL(){
-  gl=document.getElementById('gl').getContext('webgl',{xrCompatible:true});
-  if(!gl) return false;
-  prog=gl.createProgram();
-  gl.attachShader(prog,makeShader(gl.VERTEX_SHADER,VS));
-  gl.attachShader(prog,makeShader(gl.FRAGMENT_SHADER,FS));
-  gl.linkProgram(prog); gl.useProgram(prog);
-  // Quad: 2.4 m x 1.35 m at z=-2.3 (16:9)
-  const hw=1.2, hh=0.675, z=-2.3, y=0.05;
-  const verts=new Float32Array([
-    -hw,y-hh,z, 0,1,   hw,y-hh,z, 1,1,   -hw,y+hh,z, 0,0,
-     hw,y-hh,z, 1,1,   hw,y+hh,z, 1,0,   -hw,y+hh,z, 0,0 ]);
-  const buf=gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,buf); gl.bufferData(gl.ARRAY_BUFFER,verts,gl.STATIC_DRAW);
-  aPos=gl.getAttribLocation(prog,'p'); aUV=gl.getAttribLocation(prog,'uv');
-  gl.enableVertexAttribArray(aPos); gl.vertexAttribPointer(aPos,3,gl.FLOAT,false,20,0);
-  gl.enableVertexAttribArray(aUV);  gl.vertexAttribPointer(aUV,2,gl.FLOAT,false,20,12);
-  uMVP=gl.getUniformLocation(prog,'mvp'); uTex=gl.getUniformLocation(prog,'tx');
-  texObj=gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D,texObj);
-  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
-  gl.uniform1i(uTex,0);
-  return true;
+// ---------------------------------------------------------------------------
+// Canvas helpers
+// ---------------------------------------------------------------------------
+function makeCanvas(w, h) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  // Keep the texture canvases in the layout (2px, nearly invisible):
+  // display:none canvases proved unreliable as texture sources.
+  c.style.width = '2px'; c.style.height = '2px'; c.style.opacity = '0.01';
+  document.body.appendChild(c);
+  return { canvas: c, ctx: c.getContext('2d'), dirty: true };
 }
-// Minimal mat4 helpers (column-major): out = proj * view
-function mul(a,b){ const o=new Float32Array(16);
-  for(let c=0;c<4;c++) for(let r=0;r<4;r++){ let s=0; for(let k=0;k<4;k++) s+=a[k*4+r]*b[c*4+k]; o[c*4+r]=s; }
-  return o; }
+function roundRect(x, X, Y, W, H, R) {
+  x.beginPath();
+  x.moveTo(X + R, Y);
+  x.arcTo(X + W, Y, X + W, Y + H, R);
+  x.arcTo(X + W, Y + H, X, Y + H, R);
+  x.arcTo(X, Y + H, X, Y, R);
+  x.arcTo(X, Y, X + W, Y, R);
+  x.closePath();
+}
+function drawBar(x, X, Y, W, v) {
+  x.strokeStyle = '#5a6a80'; x.lineWidth = 2;
+  x.strokeRect(X, Y, W, 30);
+  x.fillStyle = '#2a3240';
+  x.fillRect(X + 1, Y + 1, W - 2, 28);
+  const mid = X + W / 2;
+  x.fillStyle = v >= 0 ? '#37d67a' : '#ff9f43';
+  const w = Math.abs(v) / 127 * (W / 2 - 2);
+  x.fillRect(v >= 0 ? mid : mid - w, Y + 3, w, 24);
+  x.fillStyle = '#8fa2b8';
+  x.fillRect(mid - 1, Y + 2, 2, 26);
+}
+function shortStatus() {
+  if (wsState !== 'open') return wsState.toUpperCase();
+  if (!kart) return 'CONNECTED';
+  if (lastSent.t !== 0 || lastSent.s !== 0) return 'DRIVING';
+  return 'CONNECTED';
+}
 
-(async()=>{
-  if(!('xr' in navigator)){ setStatus('stopped — no WebXR in this browser','fail'); return; }
-  try{
-    const ok=await navigator.xr.isSessionSupported('immersive-vr');
-    if(!ok){ setStatus('stopped — immersive-vr not supported here','fail'); return; }
-    document.getElementById('xrBtn').disabled=false;
-    if(wsOpen) setStatus('connected — ready to enter VR','pass');
-  }catch(e){ setStatus('stopped — WebXR check errored','fail'); }
-})();
+// ---------------------------------------------------------------------------
+// Painters: video, frame, panels, dash
+// ---------------------------------------------------------------------------
+const vidC = makeCanvas(1280, 720);
+const frameC = makeCanvas(1024, 610);
+const topC = makeCanvas(1400, 176);
+const leftC = makeCanvas(512, 768);
+const rightC = makeCanvas(512, 768);
+const cockC = makeCanvas(1600, 900);
+const bdC = makeCanvas(2048, 1024);
+const mirrorC = makeCanvas(256, 144);
+const roadC = makeCanvas(256, 256);
+const grassC = makeCanvas(256, 256);
+const itemC = makeCanvas(256, 256);
 
-document.getElementById('xrBtn').onclick=async()=>{
-  try{
-    if(!gl&&!initGL()){ setStatus('stopped — WebGL unavailable','fail'); return; }
-    if(gl.makeXRCompatible) await gl.makeXRCompatible();
-    xrSession=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor']});
-    await xrSession.updateRenderState({baseLayer:new XRWebGLLayer(xrSession,gl)});
-    xrSession.addEventListener('end',()=>{
-      sendCmd(0,0,false);
-      xrSession=null;
-      setStatus(wsOpen?'connected — session ended, kart stopped':'stopped — link closed', wsOpen?'warn':'fail');
-    });
-    setStatus('driving — session live','pass');
-    let lastSend=0;
-    xrSession.requestAnimationFrame(function loop(t,frame){
-      if(!xrSession) return;
-      const session=frame.session;
-      // --- input (xr-standard, same mapping as Test A3) ---
-      let right=null,left=null,anyGp=null;
-      for(const src of session.inputSources){
-        if(!src.gamepad) continue;
-        anyGp=src;
-        if(src.handedness==='right') right=src;
-        if(src.handedness==='left') left=src;
+function paintVideo(cmd) {
+  const x = vidC.ctx;
+  if (img.complete && img.naturalWidth > 0) {
+    try { x.drawImage(img, 0, 0, 1280, 720); }
+    catch (e) { texErr++; x.fillStyle = '#000'; x.fillRect(0, 0, 1280, 720); }
+  } else {
+    x.fillStyle = '#101418'; x.fillRect(0, 0, 1280, 720);
+    x.fillStyle = '#e8ecf4'; x.font = '44px monospace'; x.textAlign = 'center';
+    x.fillText('waiting for kart video', 640, 360);
+  }
+  vidC.dirty = true;
+}
+
+function paintFrame() {
+  const x = frameC.ctx, W = 1024, H = 610;
+  x.clearRect(0, 0, W, H);
+  x.fillStyle = '#d90429';
+  roundRect(x, 4, 4, W - 8, H - 8, 46); x.fill();
+  const grad = x.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0, 'rgba(255,255,255,0.20)');
+  grad.addColorStop(0.5, 'rgba(255,255,255,0)');
+  grad.addColorStop(1, 'rgba(0,0,0,0.25)');
+  x.fillStyle = grad;
+  roundRect(x, 4, 4, W - 8, H - 8, 46); x.fill();
+  // checkered bands along the outer top and bottom edges only, so the
+  // video (inset by ~57px on this canvas) is never covered.
+  function checker(y) {
+    const s = 26;
+    for (let i = 0; i * s < W; i++) {
+      for (let r = 0; r < 2; r++) {
+        x.fillStyle = (i + r) % 2 ? '#111' : '#f5f5f5';
+        x.fillRect(i * s, y + r * s, s, s);
       }
-      let t2=0,s2=0,b2=false;
-      const use=right||anyGp;
-      if(use){
-        const g=use.gamepad;
-        s2=Math.round((g.axes[2]||0)*127);
-        const trig=g.buttons[0]?g.buttons[0].value:0;
-        b2=!!(g.buttons[4]&&g.buttons[4].value>0.5);
-        t2=Math.round(b2?127:trig*90);
-        if(left&&use!==left){
-          const lg=left.gamepad;
-          const rev=(lg.buttons[0]?lg.buttons[0].value:0)||(lg.buttons[1]?lg.buttons[1].value:0);
-          if(rev>0.05&&t2===0) t2=-Math.round(rev*90);
-        }
-      }
-      // --- send at ~30 Hz (hud.js parity; server deadman is 0.6 s) ---
-      if(t-lastSend>=33){ lastSend=t; sendCmd(t2,s2,b2); }
-      setStatus(t2||s2?'driving':'connected — session live, idle', (t2||s2)?'pass':'warn');
-      // --- render ---
-      paintTextureCanvas(!!(t2||s2));
-      gl.bindTexture(gl.TEXTURE_2D,texObj);
-      try{ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,texCanvas); }catch(e){}
-      const layer=session.renderState.baseLayer;
-      gl.bindFramebuffer(gl.FRAMEBUFFER,layer.framebuffer);
-      gl.clearColor(0.03,0.04,0.10,1); gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-      // Reference space: request once, lazily
-      if(!loop.refSpace){ session.requestReferenceSpace('local').then(rs=>{ loop.refSpace=rs; }); }
-      const vp=loop.refSpace? frame.getViewerPose(loop.refSpace): null;
-      if(vp){
-        for(const view of vp.views){
-          const vport=layer.getViewport(view);
-          gl.viewport(vport.x,vport.y,vport.width,vport.height);
-          const mvp=mul(view.projectionMatrix, view.transform.inverse.matrix);
-          gl.uniformMatrix4fv(uMVP,false,mvp);
-          gl.drawArrays(gl.TRIANGLES,0,6);
-        }
-      }
-      if(xrSession) xrSession.requestAnimationFrame(loop);
-    });
-  }catch(e){ setStatus('stopped — session failed: '+e,'fail'); }
+    }
+  }
+  checker(6);
+  checker(H - 58);
+  x.strokeStyle = '#ffc72c'; x.lineWidth = 6;
+  x.strokeRect(64, 64, W - 128, H - 128);
+  for (const [bx, by] of [[30, 30], [W - 30, 30], [30, H - 30], [W - 30, H - 30]]) {
+    x.fillStyle = '#ffd94d';
+    x.beginPath(); x.arc(bx, by, 10, 0, Math.PI * 2); x.fill();
+    x.fillStyle = 'rgba(0,0,0,0.3)';
+    x.beginPath(); x.arc(bx + 3, by + 3, 4, 0, Math.PI * 2); x.fill();
+  }
+  frameC.dirty = true;
+}
+
+function paintTop(cmd) {
+  const x = topC.ctx, W = 1400, H = 176;
+  x.fillStyle = '#141a21'; x.fillRect(0, 0, W, H);
+  x.strokeStyle = '#ffc72c'; x.lineWidth = 4; x.strokeRect(2, 2, W - 4, H - 4);
+  const st = shortStatus();
+  x.fillStyle = st === 'DRIVING' ? '#37d67a' : '#ffd94d';
+  x.font = 'bold 58px monospace'; x.textAlign = 'left';
+  x.fillText(st, 28, 74);
+  x.fillStyle = '#e8ecf4'; x.font = '38px monospace';
+  x.fillText('t=' + cmd.t + '  s=' + cmd.s, 28, 140);
+  x.textAlign = 'center';
+  x.font = 'bold 54px monospace';
+  x.fillText(kart && kart.character ? kart.character : 'Kart', 760, 78);
+  if (kart) {
+    x.textAlign = 'left'; x.font = '40px monospace';
+    x.fillText(kart.signal + ' dBm', 700, 140);
+    for (let i = 0; i < 4; i++) {
+      x.fillStyle = i < (kart.battery || 0) ? '#37d67a' : '#39424f';
+      x.fillRect(1010 + i * 46, 30, 34, 52);
+    }
+    x.strokeStyle = '#8fa2b8'; x.lineWidth = 3;
+    x.strokeRect(1008, 28, 196, 56);
+    x.fillStyle = '#e8ecf4'; x.font = '36px monospace'; x.textAlign = 'left';
+    if (kart.cable) x.fillText('CHG', 1010, 140);
+    if (vidstat && vidstat.pipeline_latency) {
+      x.fillText(Math.round(vidstat.pipeline_latency.median_ms) + ' ms', 1240, 78);
+    }
+  }
+  topC.dirty = true;
+}
+
+function paintLeft() {
+  const x = leftC.ctx, W = 512, H = 768;
+  x.fillStyle = '#141a21'; x.fillRect(0, 0, W, H);
+  x.strokeStyle = '#3d4a5c'; x.lineWidth = 4; x.strokeRect(2, 2, W - 4, H - 4);
+  x.fillStyle = '#8fa2b8'; x.font = '34px monospace'; x.textAlign = 'center';
+  x.fillText('COMPASS', W / 2, 58);
+  if (telem && telem.ok && typeof telem.heading === 'number') {
+    const hdg = ((telem.heading % 360) + 360) % 360;
+    const card = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(hdg / 45) % 8];
+    x.fillStyle = '#e8ecf4'; x.font = 'bold 120px monospace';
+    x.fillText(Math.round(hdg) + '°', W / 2, 200);
+    x.fillStyle = '#ffd94d'; x.font = 'bold 64px monospace';
+    x.fillText(card, W / 2, 290);
+    x.fillStyle = '#e8ecf4'; x.font = '40px monospace'; x.textAlign = 'left';
+    x.fillText('PITCH ' + (telem.pitch != null ? telem.pitch.toFixed(0) + '°' : '--'), 40, 420);
+    x.fillText('ROLL  ' + (telem.roll != null ? telem.roll.toFixed(0) + '°' : '--'), 40, 490);
+    x.fillText('YAW ' + telem.yaw_rate.toFixed(0) + '°/s', 40, 600);
+    x.fillStyle = telem.calibrated ? '#37d67a' : '#ff9f43';
+    x.font = '32px monospace';
+    x.fillText(telem.calibrated ? 'IMU CAL' : 'IMU UNCAL', 40, 680);
+  } else {
+    x.fillStyle = '#e8ecf4'; x.font = '44px monospace';
+    x.fillText('no telemetry', W / 2, 300);
+  }
+  leftC.dirty = true;
+}
+
+function paintRight() {
+  const x = rightC.ctx, W = 512, H = 768;
+  x.fillStyle = '#141a21'; x.fillRect(0, 0, W, H);
+  x.strokeStyle = '#3d4a5c'; x.lineWidth = 4; x.strokeRect(2, 2, W - 4, H - 4);
+  x.fillStyle = '#8fa2b8'; x.font = '34px monospace'; x.textAlign = 'center';
+  x.fillText('G-FORCE', W / 2, 58);
+  const cx = W / 2, cy = 330, R = 190;
+  x.strokeStyle = '#3d4a5c'; x.lineWidth = 3;
+  for (const rr of [R, R * 0.62, R * 0.3]) {
+    x.beginPath(); x.arc(cx, cy, rr, 0, Math.PI * 2); x.stroke();
+  }
+  x.beginPath(); x.moveTo(cx - R, cy); x.lineTo(cx + R, cy); x.stroke();
+  x.beginPath(); x.moveTo(cx, cy - R); x.lineTo(cx, cy + R); x.stroke();
+  if (telem && telem.ok) {
+    const gx = Math.max(-1.6, Math.min(1.6, telem.g_lat || 0));
+    const gy = Math.max(-1.6, Math.min(1.6, telem.g_long || 0));
+    x.fillStyle = '#ff4757';
+    x.beginPath();
+    x.arc(cx + gx / 1.6 * R, cy + gy / 1.6 * R, 20, 0, Math.PI * 2);
+    x.fill();
+    x.fillStyle = '#e8ecf4'; x.font = '42px monospace';
+    x.fillText('LAT ' + (telem.g_lat || 0).toFixed(2), cx, 640);
+    x.fillText('LON ' + (telem.g_long || 0).toFixed(2), cx, 706);
+  } else {
+    x.fillStyle = '#e8ecf4'; x.font = '44px monospace';
+    x.fillText('no telemetry', cx, cy);
+  }
+  rightC.dirty = true;
+}
+
+// Dash only: the steering wheel is real 3D geometry in v3.
+function paintCockpit(cmd) {
+  const x = cockC.ctx, W = 1600, H = 900;
+  x.clearRect(0, 0, W, H);
+  const grad = x.createLinearGradient(0, 150, 0, H);
+  grad.addColorStop(0, '#e8072e');
+  grad.addColorStop(0.25, '#c10424');
+  grad.addColorStop(1, '#7f0015');
+  x.fillStyle = grad;
+  x.beginPath();
+  x.moveTo(30, H);
+  x.lineTo(30, 320);
+  x.quadraticCurveTo(30, 180, 260, 172);
+  x.quadraticCurveTo(800, 142, 1340, 172);
+  x.quadraticCurveTo(1570, 180, 1570, 320);
+  x.lineTo(1570, H);
+  x.closePath();
+  x.fill();
+  x.fillStyle = '#17181d';
+  x.beginPath();
+  x.moveTo(30, 320);
+  x.quadraticCurveTo(30, 180, 260, 172);
+  x.quadraticCurveTo(800, 142, 1340, 172);
+  x.quadraticCurveTo(1570, 180, 1570, 320);
+  x.quadraticCurveTo(800, 278, 30, 320);
+  x.closePath();
+  x.fill();
+  x.strokeStyle = '#ffc72c';
+  x.lineWidth = 5;
+  x.beginPath();
+  x.moveTo(34, 336);
+  x.quadraticCurveTo(800, 294, 1566, 336);
+  x.stroke();
+  x.fillStyle = '#e8ecf4';
+  x.font = '30px monospace';
+  x.textAlign = 'left';
+  x.fillText('THR', 58, 232);
+  x.fillText('STR', 58, 280);
+  drawBar(x, 140, 204, 400, cmd.t);
+  drawBar(x, 140, 252, 400, cmd.s);
+  for (const [bx, col] of [[1210, '#37d67a'], [1310, '#ff4757'], [1410, '#ffc72c']]) {
+    x.fillStyle = col;
+    x.beginPath(); x.arc(bx, 240, 26, 0, Math.PI * 2); x.fill();
+    x.fillStyle = 'rgba(255,255,255,0.35)';
+    x.beginPath(); x.arc(bx - 8, 232, 9, 0, Math.PI * 2); x.fill();
+  }
+  cockC.dirty = true;
+}
+
+function paintBackdrop() {
+  const imgB = new Image();
+  imgB.onload = () => {
+    const x = bdC.ctx;
+    // cover-fit into 2048x1024 (the panorama is 2:1, so this is exact)
+    const s = Math.max(2048 / imgB.naturalWidth, 1024 / imgB.naturalHeight);
+    const w = imgB.naturalWidth * s, h = imgB.naturalHeight * s;
+    x.drawImage(imgB, (2048 - w) / 2, (1024 - h) / 2, w, h);
+    bdC.dirty = true;
+    // every backdrop slice has its own texture: flag them all
+    for (const q of quads) if (q.tag === 'backdrop') q.forceUpload = true;
+  };
+  imgB.src = BACKDROP_URL;
+}
+
+function paintMirror() {
+  const x = mirrorC.ctx;
+  const g = x.createLinearGradient(0, 0, 256, 144);
+  g.addColorStop(0, '#bfe3f2');
+  g.addColorStop(0.5, '#7fb8d8');
+  g.addColorStop(1, '#a8d0e6');
+  x.fillStyle = g; x.fillRect(0, 0, 256, 144);
+  x.fillStyle = 'rgba(255,255,255,0.5)';
+  x.beginPath();
+  x.moveTo(30, 144); x.lineTo(120, 0); x.lineTo(170, 0); x.lineTo(80, 144);
+  x.closePath(); x.fill();
+  mirrorC.dirty = true;
+}
+
+function paintRoad() {
+  const x = roadC.ctx;
+  x.fillStyle = '#45454e'; x.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 500; i++) {
+    x.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.08)';
+    x.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
+  }
+  // kerbs: red/white blocks along both edges (v runs along the road)
+  for (let i = 0; i < 4; i++) {
+    x.fillStyle = i % 2 ? '#f2f2f2' : '#d90429';
+    x.fillRect(0, i * 64, 22, 64);
+    x.fillStyle = i % 2 ? '#d90429' : '#f2f2f2';
+    x.fillRect(234, i * 64, 22, 64);
+  }
+  // centre dashes
+  x.fillStyle = '#f5f5f5';
+  x.fillRect(122, 16, 12, 96);
+  roadC.dirty = true;
+}
+
+function paintGrass() {
+  const x = grassC.ctx;
+  x.fillStyle = '#58a83c'; x.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 700; i++) {
+    x.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.04)' : 'rgba(0,60,0,0.07)';
+    x.fillRect(Math.random() * 256, Math.random() * 256, 3, 2);
+  }
+  grassC.dirty = true;
+}
+
+function paintItem() {
+  const x = itemC.ctx;
+  const g = x.createLinearGradient(0, 0, 256, 256);
+  g.addColorStop(0, 'rgba(120,220,255,0.95)');
+  g.addColorStop(0.5, 'rgba(70,150,255,0.9)');
+  g.addColorStop(1, 'rgba(150,90,255,0.95)');
+  x.fillStyle = g; x.fillRect(0, 0, 256, 256);
+  x.strokeStyle = 'rgba(255,255,255,0.9)'; x.lineWidth = 10;
+  x.strokeRect(10, 10, 236, 236);
+  x.fillStyle = '#ffffff';
+  x.font = 'bold 190px system-ui, sans-serif';
+  x.textAlign = 'center';
+  x.fillText('?', 128, 198);
+  itemC.dirty = true;
+}
+
+// ---------------------------------------------------------------------------
+// WebGL: textured quads (video, panels, backdrop) + solid lit geometry
+// (the kart around the driver, coins). Two small shader programs.
+// ---------------------------------------------------------------------------
+let gl = null;
+let texProg = null, solidProg = null;
+const quads = [];
+let staticSolid = null;   // {buf, count} kart body, seat, mirrors...
+let dynSolidA = null;     // coins (drawn with the scenery)
+let dynSolidB = null;     // steering wheel (drawn last, in front)
+const dynTex = { arr: [], buf: null };  // item boxes
+
+const TEX_VS = `
+attribute vec3 aPos; attribute vec2 aUV;
+uniform mat4 uMVP;
+varying vec2 vUV;
+void main(){ vUV = aUV; gl_Position = uMVP * vec4(aPos, 1.0); }`;
+const TEX_FS = `
+precision mediump float;
+uniform sampler2D uTex;
+varying vec2 vUV;
+void main(){ gl_FragColor = texture2D(uTex, vUV); }`;
+const SOLID_VS = `
+attribute vec3 aPos; attribute vec3 aNor; attribute vec3 aCol;
+uniform mat4 uMVP;
+varying vec3 vCol; varying vec3 vNor;
+void main(){ vCol = aCol; vNor = aNor; gl_Position = uMVP * vec4(aPos, 1.0); }`;
+const SOLID_FS = `
+precision mediump float;
+varying vec3 vCol; varying vec3 vNor;
+void main(){
+  vec3 L = normalize(vec3(-0.4, 0.8, 0.45));
+  float d = max(dot(normalize(vNor), L), 0.0);
+  gl_FragColor = vec4(vCol * (0.38 + 0.62 * d), 1.0);
+}`;
+
+function makeProg(vs, fs) {
+  function sh(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) log('shader: ' + gl.getShaderInfoLog(s));
+    return s;
+  }
+  const p = gl.createProgram();
+  gl.attachShader(p, sh(gl.VERTEX_SHADER, vs));
+  gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs));
+  gl.linkProgram(p);
+  return p;
+}
+
+// A textured quad in world space. opts: {w,h,c,r,u,tex,dyn,u0,u1,v0,v1,repeat,tag}
+function addQuad(o) {
+  const hw = o.w / 2, hh = o.h / 2;
+  const c = o.c, r = o.r, u = o.u;
+  const u0 = o.u0 || 0, u1 = o.u1 !== undefined ? o.u1 : 1;
+  const v0 = o.v0 || 0, v1 = o.v1 !== undefined ? o.v1 : 1;
+  // bottom verts take v=1 (the v1.3 flip: canvas textures read upright)
+  const corners = [
+    [-hw, -hh, u0, v1], [hw, -hh, u1, v1], [hw, hh, u1, v0],
+    [-hw, -hh, u0, v1], [hw, hh, u1, v0], [-hw, hh, u0, v0],
+  ];
+  const data = new Float32Array(corners.flatMap(([lx, ly, uu, vv]) => [
+    c[0] + r[0] * lx + u[0] * ly, c[1] + r[1] * lx + u[1] * ly, c[2] + r[2] * lx + u[2] * ly,
+    uu, vv,
+  ]));
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, o.repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, o.repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  quads.push({ buf, tex, src: o.tex, dyn: !!o.dyn, tag: o.tag || '', forceUpload: false });
+}
+
+// --- solid geometry builders (positions + normals + colours, world space)
+function pushTri(arr, a, b, c, col) {
+  // normal from winding
+  const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+  const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+  let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+  const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
+  for (const p of [a, b, c]) arr.push(p[0], p[1], p[2], nx, ny, nz, col[0], col[1], col[2]);
+}
+function pushBox(arr, cx, cy, cz, w, h, d, col) {
+  const x0 = cx - w / 2, x1 = cx + w / 2, y0 = cy - h / 2, y1 = cy + h / 2, z0 = cz - d / 2, z1 = cz + d / 2;
+  const F = [
+    [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], // +z
+    [[x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]], // -z
+    [[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]], // +x
+    [[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], // -x
+    [[x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]], // +y
+    [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], // -y
+  ];
+  for (const f of F) { pushTri(arr, f[0], f[1], f[2], col); pushTri(arr, f[0], f[2], f[3], col); }
+}
+// cylinder along Y in local space, returned as triangles in local space
+function cylLocal(r, h, seg, col, capCol) {
+  const arr = [];
+  for (let i = 0; i < seg; i++) {
+    const a0 = i / seg * Math.PI * 2, a1 = (i + 1) / seg * Math.PI * 2;
+    const p = (a, y) => [r * Math.cos(a), y, r * Math.sin(a)];
+    pushTri(arr, p(a0, -h / 2), p(a1, -h / 2), p(a1, h / 2), col);
+    pushTri(arr, p(a0, -h / 2), p(a1, h / 2), p(a0, h / 2), col);
+    pushTri(arr, [0, h / 2, 0], p(a1, h / 2), p(a0, h / 2), capCol || col);
+    pushTri(arr, [0, -h / 2, 0], p(a0, -h / 2), p(a1, -h / 2), capCol || col);
+  }
+  return arr;
+}
+// torus in the XY plane (axis Z) in local space
+function torusLocal(R, r, seg, tube, col) {
+  const arr = [];
+  const P = (i, j) => {
+    const u = i / seg * Math.PI * 2, v = j / tube * Math.PI * 2;
+    return [(R + r * Math.cos(v)) * Math.cos(u), (R + r * Math.cos(v)) * Math.sin(u), r * Math.sin(v)];
+  };
+  for (let i = 0; i < seg; i++) {
+    for (let j = 0; j < tube; j++) {
+      pushTri(arr, P(i, j), P(i + 1, j), P(i + 1, j + 1), col);
+      pushTri(arr, P(i, j), P(i + 1, j + 1), P(i, j + 1), col);
+    }
+  }
+  return arr;
+}
+// transform a local vertex array: fn(x,y,z) -> [x,y,z] for positions,
+// normals are rotated by the same linear part via fnN.
+function xform(arr, fn, fnN) {
+  const out = [];
+  for (let i = 0; i < arr.length; i += 9) {
+    const p = fn(arr[i], arr[i + 1], arr[i + 2]);
+    const n = fnN(arr[i + 3], arr[i + 4], arr[i + 5]);
+    out.push(p[0], p[1], p[2], n[0], n[1], n[2], arr[i + 6], arr[i + 7], arr[i + 8]);
+  }
+  return out;
+}
+const rotX = a => {
+  const c = Math.cos(a), s = Math.sin(a);
+  return (x, y, z) => [x, y * c - z * s, y * s + z * c];
 };
-</script></body></html>
+const rotY = a => {
+  const c = Math.cos(a), s = Math.sin(a);
+  return (x, y, z) => [x * c + z * s, y, -x * s + z * c];
+};
+const rotZ = a => {
+  const c = Math.cos(a), s = Math.sin(a);
+  return (x, y, z) => [x * c - y * s, x * s + y * c, z];
+};
+const move = (dx, dy, dz) => (x, y, z) => [x + dx, y + dy, z + dz];
+const chain = (...fns) => (x, y, z) => fns.reduce((p, f) => f(p[0], p[1], p[2]), [x, y, z]);
+
+function makeSolidObj(arr) {
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arr), gl.STATIC_DRAW);
+  return { buf, count: arr.length / 9 };
+}
+function makeDynObj() {
+  const buf = gl.createBuffer();
+  return { buf, count: 0 };
+}
+function fillDyn(obj, arr) {
+  gl.bindBuffer(gl.ARRAY_BUFFER, obj.buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arr), gl.DYNAMIC_DRAW);
+  obj.count = arr.length / 9;
+}
+function drawSolid(obj, mvp) {
+  if (!obj || !obj.count) return;
+  gl.useProgram(solidProg);
+  resetAttribs();
+  gl.bindBuffer(gl.ARRAY_BUFFER, obj.buf);
+  const aP = gl.getAttribLocation(solidProg, 'aPos');
+  const aN = gl.getAttribLocation(solidProg, 'aNor');
+  const aC = gl.getAttribLocation(solidProg, 'aCol');
+  gl.enableVertexAttribArray(aP); gl.enableVertexAttribArray(aN); gl.enableVertexAttribArray(aC);
+  gl.vertexAttribPointer(aP, 3, gl.FLOAT, false, 36, 0);
+  gl.vertexAttribPointer(aN, 3, gl.FLOAT, false, 36, 12);
+  gl.vertexAttribPointer(aC, 3, gl.FLOAT, false, 36, 24);
+  gl.uniformMatrix4fv(gl.getUniformLocation(solidProg, 'uMVP'), false, mvp);
+  gl.drawArrays(gl.TRIANGLES, 0, obj.count);
+}
+
+// The kart around the driver (static geometry)
+function buildKart() {
+  const arr = [];
+  const RED = [0.85, 0.03, 0.14], DARK = [0.09, 0.09, 0.11], GREY = [0.25, 0.26, 0.3];
+  const GOLD = [1.0, 0.72, 0.1], BLACK = [0.05, 0.05, 0.06];
+  // floor pan and side pods
+  pushBox(arr, 0, -1.55, -0.35, 1.15, 0.06, 2.0, DARK);
+  pushBox(arr, -0.66, -1.28, -0.45, 0.26, 0.32, 1.6, RED);
+  pushBox(arr, 0.66, -1.28, -0.45, 0.26, 0.32, 1.6, RED);
+  pushBox(arr, -0.66, -1.08, -0.45, 0.26, 0.08, 1.6, GOLD);
+  pushBox(arr, 0.66, -1.08, -0.45, 0.26, 0.08, 1.6, GOLD);
+  // seat: base, back and headrest behind the driver
+  pushBox(arr, 0, -1.32, 0.42, 0.60, 0.10, 0.55, BLACK);
+  pushBox(arr, 0, -0.60, 0.80, 0.62, 0.85, 0.12, BLACK);
+  pushBox(arr, 0, -0.60, 0.72, 0.50, 0.65, 0.04, RED);
+  pushBox(arr, 0, 0.02, 0.80, 0.34, 0.24, 0.11, RED);
+  // pedals with coloured pads
+  pushBox(arr, -0.15, -1.34, -1.30, 0.17, 0.26, 0.05, GREY);
+  pushBox(arr, 0.15, -1.34, -1.30, 0.17, 0.26, 0.05, GREY);
+  pushBox(arr, -0.15, -1.33, -1.335, 0.14, 0.22, 0.02, [0.8, 0.1, 0.1]);
+  pushBox(arr, 0.15, -1.33, -1.335, 0.14, 0.22, 0.02, [0.1, 0.7, 0.25]);
+  // steering column (static; the wheel itself is dynamic)
+  const colArr = xform(cylLocal(0.045, 0.52, 12, DARK), rotX(1.15), rotX(1.15));
+  const colMoved = xform(colArr, move(0, -1.02, -1.75), move(0, 0, 0));
+  arr.push(...colMoved);
+  // mirror stalks and housings (faces are textured quads)
+  pushBox(arr, -1.44, 0.44, -2.22, 0.34, 0.05, 0.05, DARK);
+  pushBox(arr, 1.44, 0.44, -2.22, 0.34, 0.05, 0.05, DARK);
+  pushBox(arr, -1.62, 0.56, -2.22, 0.40, 0.26, 0.06, RED);
+  pushBox(arr, 1.62, 0.56, -2.22, 0.40, 0.26, 0.06, RED);
+  return makeSolidObj(arr);
+}
+
+// Coins: gold discs spinning on the grass either side of the road
+// (ahead-centre coins would hide behind the video screen)
+const COINS = [];
+for (let i = 0; i < 8; i++) {
+  COINS.push({ x: i % 2 ? 4.6 : -4.6, z: -3.5 - i * 1.3, ph: i * 1.1 });
+}
+function buildCoins(t) {
+  const arr = [];
+  for (const cn of COINS) {
+    const spin = rotY(t * 2.2 + cn.ph);
+    const local = cylLocal(0.17, 0.045, 20, [1.0, 0.75, 0.12], [1.0, 0.82, 0.25]);
+    const stood = xform(local, rotX(Math.PI / 2), rotX(Math.PI / 2));
+    const spun = xform(stood, spin, spin);
+    arr.push(...xform(spun, move(cn.x, -1.55, cn.z), move(0, 0, 0)));
+  }
+  return arr;
+}
+
+// Steering wheel: torus + spokes + hub, turned by the steering command
+function buildWheel(steer) {
+  const ang = -(steer / 127) * 2.1;
+  const tilt = rotX(-0.42);
+  const turn = rotZ(ang);
+  // order matters: turn in place, tilt in place, then move into position
+  // (rotating after translating would swing the wheel about the origin)
+  const both = chain(turn, tilt, move(0, -0.92, -1.52));
+  const bothN = chain(turn, tilt);
+  const arr = [];
+  arr.push(...xform(torusLocal(0.33, 0.05, 28, 12, [0.07, 0.07, 0.09]), both, bothN));
+  for (const a of [0, Math.PI * 2 / 3, Math.PI * 4 / 3]) {
+    const spoke = [];
+    pushBox(spoke, 0, 0, 0, 0.62, 0.075, 0.045, [0.07, 0.07, 0.09]);
+    const spun = xform(spoke, rotZ(a), rotZ(a));
+    arr.push(...xform(spun, both, bothN));
+  }
+  const hub = xform(cylLocal(0.095, 0.08, 16, [1.0, 0.72, 0.1]), rotX(Math.PI / 2), rotX(Math.PI / 2));
+  arr.push(...xform(hub, both, bothN));
+  return arr;
+}
+
+// Item boxes: textured cubes that spin and bob (dynamic textured quads)
+const ITEMS = [
+  { x: -4.2, y: -0.7, z: -0.6, ph: 0 },
+  { x: 4.2, y: -0.7, z: -0.6, ph: 2.1 },
+  { x: -3.6, y: -0.7, z: 4.4, ph: 4.2 },
+];
+function pushDynQuad(arr, c, r, u, s) {
+  const hw = s / 2, hh = s / 2;
+  const corners = [
+    [-hw, -hh, 0, 1], [hw, -hh, 1, 1], [hw, hh, 1, 0],
+    [-hw, -hh, 0, 1], [hw, hh, 1, 0], [-hw, hh, 0, 0],
+  ];
+  for (const [lx, ly, uu, vv] of corners) {
+    arr.push(c[0] + r[0] * lx + u[0] * ly, c[1] + r[1] * lx + u[1] * ly, c[2] + r[2] * lx + u[2] * ly, uu, vv);
+  }
+}
+function buildItems(t) {
+  // A rigid cube: build the six faces in local space around the origin,
+  // then rotate every vertex about Y and move the whole cube into place.
+  // (The previous version rotated each face's orientation but left some
+  // face centres unrotated — and flipped a sign on the right face — so
+  // the faces slid apart instead of turning as one box.)
+  const S = 0.55, h = S / 2;
+  const FACES = [
+    { c: [0, 0, -h], r: [1, 0, 0], u: [0, 1, 0] },
+    { c: [0, 0, h], r: [-1, 0, 0], u: [0, 1, 0] },
+    { c: [h, 0, 0], r: [0, 0, -1], u: [0, 1, 0] },
+    { c: [-h, 0, 0], r: [0, 0, 1], u: [0, 1, 0] },
+    { c: [0, h, 0], r: [1, 0, 0], u: [0, 0, 1] },
+    { c: [0, -h, 0], r: [1, 0, 0], u: [0, 0, -1] },
+  ];
+  const arr = [];
+  for (const it of ITEMS) {
+    const a = t * 0.9 + it.ph;
+    const bob = Math.sin(t * 1.6 + it.ph) * 0.12;
+    const rot = rotY(a);
+    const local = [];
+    for (const f of FACES) pushDynQuad(local, f.c, f.r, f.u, S);
+    for (let i = 0; i < local.length; i += 5) {
+      const p = rot(local[i], local[i + 1], local[i + 2]);
+      arr.push(p[0] + it.x, p[1] + it.y + bob, p[2] + it.z, local[i + 3], local[i + 4]);
+    }
+  }
+  return arr;
+}
+
+function initGL(canvas) {
+  gl = canvas.getContext('webgl', { xrCompatible: true });
+  if (!gl) { log('WebGL unavailable'); return; }
+  texProg = makeProg(TEX_VS, TEX_FS);
+  solidProg = makeProg(SOLID_VS, SOLID_FS);
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+
+  const FWD = [1, 0, 0], UPV = [0, 1, 0];
+  // Backdrop: seamless 360 panorama on a cylinder of 16 slices, R=10.
+  const R = 10, SEG = 16, SPAN = (360 / SEG) * Math.PI / 180;
+  for (let i = 0; i < SEG; i++) {
+    const th = (i - (SEG - 1) / 2) * SPAN;
+    const dir = [Math.sin(th), 0, -Math.cos(th)];
+    const right = [Math.cos(th), 0, Math.sin(th)];
+    const centre = [dir[0] * R, 0.9, dir[2] * R];
+    const wSeg = 2 * R * Math.tan(SPAN / 2) + 0.05;
+    addQuad({ w: wSeg, h: 11.0, c: centre, r: right, u: UPV, tex: bdC, u0: i / SEG, u1: (i + 1) / SEG, tag: 'backdrop' });
+  }
+  // Grass ground and the road running through it.
+  addQuad({ w: 90, h: 90, c: [0, -2.32, -6], r: FWD, u: [0, 0, -1], tex: grassC, u0: 0, u1: 24, v0: 0, v1: 24, repeat: true });
+  addQuad({ w: 7, h: 60, c: [0, -2.29, -8], r: FWD, u: [0, 0, -1], tex: roadC, u0: 0, u1: 1, v0: 0, v1: 15, repeat: true });
+  // Kart video: frame, then the video over its centre, then the panels.
+  addQuad({ w: 2.72, h: 1.62, c: [0, 0, -2.36], r: FWD, u: UPV, tex: frameC });
+  addQuad({ w: 2.40, h: 1.35, c: [0, 0, -2.30], r: FWD, u: UPV, tex: vidC, dyn: true });
+  addQuad({ w: 1.90, h: 0.24, c: [0, 1.00, -2.30], r: FWD, u: UPV, tex: topC, dyn: true });
+  addQuad({ w: 0.66, h: 0.99, c: [-1.66, -0.05, -2.30], r: FWD, u: UPV, tex: leftC, dyn: true });
+  addQuad({ w: 0.66, h: 0.99, c: [1.66, -0.05, -2.30], r: FWD, u: UPV, tex: rightC, dyn: true });
+  // Dash (drawn after the video; the 3D wheel sits in front of both).
+  addQuad({ w: 3.0, h: 1.5, c: [0, -1.22, -1.98], r: FWD, u: [0, 0.94, -0.34], tex: cockC, dyn: true });
+  // Mirror faces.
+  addQuad({ w: 0.33, h: 0.19, c: [-1.62, 0.56, -2.185], r: FWD, u: UPV, tex: mirrorC });
+  addQuad({ w: 0.33, h: 0.19, c: [1.62, 0.56, -2.185], r: FWD, u: UPV, tex: mirrorC });
+  quads[quads.length - 1].forceUpload = true; // shares mirrorC with the left mirror
+
+  staticSolid = buildKart();
+  dynSolidA = makeDynObj();
+  dynSolidB = makeDynObj();
+  dynTex.buf = gl.createBuffer();
+  // item-box texture
+  dynTex.tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, dynTex.tex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, itemC.canvas);
+}
+
+function uploadTex(q) {
+  gl.bindTexture(gl.TEXTURE_2D, q.tex);
+  try {
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, q.src.canvas);
+  } catch (e) { texErr++; }
+  q.src.dirty = false;
+  q.forceUpload = false;
+  q.hasTex = true;
+}
+
+function clearDirty() {
+  for (const c of [vidC, frameC, topC, leftC, rightC, cockC, bdC, mirrorC, roadC, grassC]) c.dirty = false;
+}
+
+// The two shader programs share the global attrib-array state; clear it
+// before each draw so one program's arrays never leak into the other's.
+function resetAttribs() {
+  for (let i = 0; i < 8; i++) gl.disableVertexAttribArray(i);
+}
+
+function drawQuadsWhere(mvp, pred) {
+  gl.useProgram(texProg);
+  resetAttribs();
+  const aPos = gl.getAttribLocation(texProg, 'aPos');
+  const aUV = gl.getAttribLocation(texProg, 'aUV');
+  gl.enableVertexAttribArray(aPos);
+  gl.enableVertexAttribArray(aUV);
+  gl.uniformMatrix4fv(gl.getUniformLocation(texProg, 'uMVP'), false, mvp);
+  gl.uniform1i(gl.getUniformLocation(texProg, 'uTex'), 0);
+  gl.activeTexture(gl.TEXTURE0);
+  for (const q of quads) {
+    if (!pred(q)) continue;
+    // Backdrop slices share one canvas: the first slice's upload clears
+    // the shared dirty flag, so each slice also uploads on its own
+    // first draw (hasTex) regardless of the image's load timing.
+    if (q.src.dirty || q.forceUpload || (q.tag === 'backdrop' && !q.hasTex)) uploadTex(q);
+    gl.bindBuffer(gl.ARRAY_BUFFER, q.buf);
+    gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, 20, 0);
+    gl.vertexAttribPointer(aUV, 2, gl.FLOAT, false, 20, 12);
+    gl.bindTexture(gl.TEXTURE_2D, q.tex);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+  }
+}
+
+function drawItems(mvp) {
+  gl.useProgram(texProg);
+  resetAttribs();
+  const aPos = gl.getAttribLocation(texProg, 'aPos');
+  const aUV = gl.getAttribLocation(texProg, 'aUV');
+  gl.enableVertexAttribArray(aPos);
+  gl.enableVertexAttribArray(aUV);
+  gl.uniformMatrix4fv(gl.getUniformLocation(texProg, 'uMVP'), false, mvp);
+  gl.uniform1i(gl.getUniformLocation(texProg, 'uTex'), 0);
+  gl.activeTexture(gl.TEXTURE0);
+  if (itemC.dirty) {
+    gl.bindTexture(gl.TEXTURE_2D, dynTex.tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, itemC.canvas);
+    itemC.dirty = false;
+  }
+  gl.bindTexture(gl.TEXTURE_2D, dynTex.tex);
+  gl.bindBuffer(gl.ARRAY_BUFFER, dynTex.buf);
+  gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, 20, 0);
+  gl.vertexAttribPointer(aUV, 2, gl.FLOAT, false, 20, 12);
+  gl.drawArrays(gl.TRIANGLES, 0, dynTex.count || 0);
+}
+
+// ---------------------------------------------------------------------------
+// Input: xr-standard mapping, proven in Test A3. Read and sent FIRST in
+// the frame loop, before any pose or paint work.
+// ---------------------------------------------------------------------------
+function readInput(session) {
+  let t = 0, s = 0;
+  const summaries = [];
+  for (const src of session.inputSources) {
+    const gp = src.gamepad;
+    if (!gp) continue;
+    summaries.push(src.handedness + ':' + gp.axes.length + 'ax/' + gp.buttons.length + 'bt');
+    const steer = gp.axes.length > 2 ? gp.axes[2] : 0;
+    const stickY = gp.axes.length > 3 ? gp.axes[3] : 0;
+    const trig = gp.buttons.length > 0 ? gp.buttons[0].value : 0;
+    const grip = gp.buttons.length > 1 ? gp.buttons[1].value : 0;
+    const btnA = gp.buttons.length > 4 ? gp.buttons[4].value : 0;
+    if (src.handedness === 'right') {
+      if (Math.abs(steer) > 0.12) s = steer * 127;
+      if (Math.abs(stickY) > 0.12) t = -stickY * 90;
+      else if (trig > 0.05) t = trig * 90;
+      if (btnA > 0.5) t = 127;
+    } else if (src.handedness === 'left') {
+      if (trig > 0.05 || grip > 0.05) t = -Math.max(trig, grip) * 90;
+    }
+  }
+  xrSourcesSummary = summaries.length ? summaries.join(' ') : 'none';
+  return { t: clamp127(t), s: clamp127(s) };
+}
+
+function pulseRight(session) {
+  for (const src of session.inputSources) {
+    if (src.handedness === 'right' && src.gamepad && src.gamepad.hapticActuators &&
+        src.gamepad.hapticActuators.length) {
+      try { src.gamepad.hapticActuators[0].pulse(0.7, 60); } catch (e) { /* ignore */ }
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// XR session (Test A3 pattern: XRWebGLLayer + real render loop)
+// ---------------------------------------------------------------------------
+const canvas = document.createElement('canvas');
+document.body.appendChild(canvas);
+let xrSession = null;
+let xrRefSpace = null;
+let lastPanelPaint = 0;
+
+async function enterVR() {
+  if (!navigator.xr) { log('navigator.xr unavailable'); return; }
+  try {
+    xrSession = await navigator.xr.requestSession('immersive-vr', {
+      optionalFeatures: ['local-floor'],
+    });
+  } catch (e) { log('requestSession failed: ' + e.message); return; }
+  initGL(canvas);
+  await gl.makeXRCompatible();
+  xrSession.updateRenderState({ baseLayer: new XRWebGLLayer(xrSession, gl) });
+  try { xrRefSpace = await xrSession.requestReferenceSpace('local'); }
+  catch (e) { xrRefSpace = await xrSession.requestReferenceSpace('viewer'); }
+  xrSession.addEventListener('end', () => {
+    sendDrive({ t: 0, s: 0 });
+    statusLine = 'stopped';
+    xrSession = null;
+  });
+  firstActiveDone = false;
+  xrSession.requestAnimationFrame(onXRFrame);
+}
+
+// Shared per-frame work for the XR loop and the desktop preview:
+// paint the canvases and rebuild the dynamic geometry.
+function renderFrame(cmd, timeMs) {
+  paintVideo(cmd);
+  const now = performance.now();
+  if (now - lastPanelPaint > 100) {
+    lastPanelPaint = now;
+    paintTop(cmd); paintLeft(); paintRight(); paintCockpit(cmd);
+  }
+  const t = timeMs / 1000;
+  fillDyn(dynSolidA, buildCoins(t));
+  fillDyn(dynSolidB, buildWheel(cmd.s));
+  const itemArr = buildItems(t);
+  gl.bindBuffer(gl.ARRAY_BUFFER, dynTex.buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(itemArr), gl.DYNAMIC_DRAW);
+  dynTex.count = itemArr.length / 5;
+}
+
+// One view's draw sequence. The preview renders exactly this, so what
+// is checked on the desktop is what the headset runs.
+function drawScene(mvp, cmd, doClear = true) {
+  if (doClear) {
+    // sky blue to match the panorama's top band, driving or not
+    gl.clearColor(0.36, 0.56, 0.86, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  }
+  // scenery: backdrop, ground, road, coins, item boxes
+  drawQuadsWhere(mvp, q => q.tag === 'backdrop' || q.src === grassC || q.src === roadC);
+  drawSolid(dynSolidA, mvp);
+  drawItems(mvp);
+  // screen: frame, video, panels
+  drawQuadsWhere(mvp, q => q.tag !== 'backdrop' && q.src !== grassC && q.src !== roadC && q.src !== cockC && q.src !== mirrorC);
+  // kart: dash, body, then the wheel in front of everything
+  drawQuadsWhere(mvp, q => q.src === cockC || q.src === mirrorC);
+  drawSolid(staticSolid, mvp);
+  drawSolid(dynSolidB, mvp);
+}
+
+function onXRFrame(time, frame) {
+  if (!xrSession) return;
+  xrSession.requestAnimationFrame(onXRFrame);
+  const cmd = readInput(frame.session);
+  sendDrive(cmd);
+  statusLine = (cmd.t !== 0 || cmd.s !== 0) ? 'driving' : (wsState === 'open' ? 'connected' : wsState);
+  if ((cmd.t !== 0 || cmd.s !== 0) && !firstActiveDone) {
+    firstActiveDone = true;
+    pulseRight(frame.session);
+  }
+  renderFrame(cmd, time);
+  const layer = xrSession.renderState.baseLayer;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer);
+  // one clear for the whole framebuffer, as in the v3.0 build whose
+  // stereo rendering was correct; each view then only draws
+  gl.clearColor(0.36, 0.56, 0.86, 1);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  const pose = frame.getViewerPose(xrRefSpace);
+  if (!pose) return;
+  for (const view of pose.views) {
+    const vp = layer.getViewport(view);
+    gl.viewport(vp.x, vp.y, vp.width, vp.height);
+    const mvp = new Float32Array(16);
+    multiply(mvp, view.projectionMatrix, view.transform.inverse.matrix);
+    drawScene(mvp, cmd, false);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Desktop preview (?preview=1): the same scene from a fixed driver's-eye
+// camera on a flat canvas, so a build can be checked in an ordinary
+// browser (or a headless screenshot) before it reaches the headset.
+// ---------------------------------------------------------------------------
+function perspective(fovDeg, aspect, near, far) {
+  const f = 1 / Math.tan(fovDeg * Math.PI / 360);
+  const m = new Float32Array(16);
+  m[0] = f / aspect; m[5] = f;
+  m[10] = (far + near) / (near - far); m[11] = -1;
+  m[14] = 2 * far * near / (near - far);
+  return m;
+}
+const PREVIEW = params.get('preview') === '1';
+function previewLoop(time) {
+  requestAnimationFrame(previewLoop);
+  // gentle steering sweep so the wheel's motion is visible in stills
+  const cmd = { t: 0, s: Math.round(Math.sin(time / 1400) * 70) };
+  renderFrame(cmd, time);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.viewport(0, 0, canvas.width, canvas.height);
+  // optional &yaw=DEG turns the preview camera to check the side scenery
+  const yaw = (parseFloat(params.get('yaw') || '0') * Math.PI) / 180;
+  const cy = Math.cos(yaw), sy = Math.sin(yaw);
+  const view = new Float32Array([cy, 0, sy, 0, 0, 1, 0, 0, -sy, 0, cy, 0, 0, 0, 0, 1]);
+  const mvp = new Float32Array(16);
+  multiply(mvp, perspective(72, canvas.width / canvas.height, 0.05, 120), view);
+  drawScene(mvp, cmd);
+}
+if (PREVIEW) {
+  canvas.width = 1280; canvas.height = 860;
+  canvas.style.width = '100%'; canvas.style.maxWidth = '1100px';
+  canvas.style.opacity = '1';
+  initGL(canvas);
+  requestAnimationFrame(previewLoop);
+}
+
+function multiply(out, a, b) {
+  // out = a * b, column-major (WebGL convention)
+  const a00 = a[0], a01 = a[1], a02 = a[2], a03 = a[3];
+  const a10 = a[4], a11 = a[5], a12 = a[6], a13 = a[7];
+  const a20 = a[8], a21 = a[9], a22 = a[10], a23 = a[11];
+  const a30 = a[12], a31 = a[13], a32 = a[14], a33 = a[15];
+  let b0 = b[0], b1 = b[1], b2 = b[2], b3 = b[3];
+  out[0] = b0 * a00 + b1 * a10 + b2 * a20 + b3 * a30;
+  out[1] = b0 * a01 + b1 * a11 + b2 * a21 + b3 * a31;
+  out[2] = b0 * a02 + b1 * a12 + b2 * a22 + b3 * a32;
+  out[3] = b0 * a03 + b1 * a13 + b2 * a23 + b3 * a33;
+  b0 = b[4]; b1 = b[5]; b2 = b[6]; b3 = b[7];
+  out[4] = b0 * a00 + b1 * a10 + b2 * a20 + b3 * a30;
+  out[5] = b0 * a01 + b1 * a11 + b2 * a21 + b3 * a31;
+  out[6] = b0 * a02 + b1 * a12 + b2 * a22 + b3 * a32;
+  out[7] = b0 * a03 + b1 * a13 + b2 * a23 + b3 * a33;
+  b0 = b[8]; b1 = b[9]; b2 = b[10]; b3 = b[11];
+  out[8] = b0 * a00 + b1 * a10 + b2 * a20 + b3 * a30;
+  out[9] = b0 * a01 + b1 * a11 + b2 * a21 + b3 * a31;
+  out[10] = b0 * a02 + b1 * a12 + b2 * a22 + b3 * a32;
+  out[11] = b0 * a03 + b1 * a13 + b2 * a23 + b3 * a33;
+  b0 = b[12]; b1 = b[13]; b2 = b[14]; b3 = b[15];
+  out[12] = b0 * a00 + b1 * a10 + b2 * a20 + b3 * a30;
+  out[13] = b0 * a01 + b1 * a11 + b2 * a21 + b3 * a31;
+  out[14] = b0 * a02 + b1 * a12 + b2 * a22 + b3 * a32;
+  out[15] = b0 * a03 + b1 * a13 + b2 * a23 + b3 * a33;
+}
+
+// ---------------------------------------------------------------------------
+// Boot
+// ---------------------------------------------------------------------------
+paintFrame();
+paintBackdrop();
+paintMirror();
+paintRoad();
+paintGrass();
+paintItem();
+paintTop({ t: 0, s: 0 });
+paintLeft();
+paintRight();
+paintCockpit({ t: 0, s: 0 });
+
+const enterBtn = document.getElementById('enter');
+if (navigator.xr) {
+  navigator.xr.isSessionSupported('immersive-vr').then(ok => {
+    enterBtn.disabled = !ok;
+    if (!ok) log('immersive-vr not supported in this browser');
+  }).catch(() => { log('isSessionSupported failed'); });
+} else {
+  log('navigator.xr unavailable (needs HTTPS or localhost)');
+}
+
+enterBtn.addEventListener('click', enterVR);
+
+setInterval(() => {
+  dbgEl.textContent =
+    'ws: ' + wsState + ' | status: ' + statusLine +
+    '\npreview img: complete=' + img.complete + ' natural=' + img.naturalWidth + 'x' + img.naturalHeight +
+    '\nXR sources: ' + xrSourcesSummary +
+    '\nlast sent: t=' + lastSent.t + ' s=' + lastSent.s + ' | non-zero sent: ' + sentNonZero +
+    '\ntex errors: ' + texErr +
+    '\ntelem: ' + (telem ? 'ok=' + telem.ok + ' hdg=' + (telem.heading != null ? telem.heading.toFixed(0) : '--') +
+      ' g=' + (telem.g_lat || 0).toFixed(2) + '/' + (telem.g_long || 0).toFixed(2) : 'none') +
+    '\nkart: ' + (kart ? kart.character + ' batt=' + kart.battery + ' sig=' + kart.signal : 'none') +
+    ' | video: ' + (vidstat && vidstat.pipeline_latency ? Math.round(vidstat.pipeline_latency.median_ms) + ' ms' : '--');
+}, 500);
+</script>
+</body>
+</html>
