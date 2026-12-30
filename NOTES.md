@@ -355,7 +355,7 @@ Full report: `~/workspace/research_notes/pi5-wifi-adapters-local-ap-mk-live-2026
   Diagnosis (voice call): ethernet link up at 1 Gb, but no DHCP — only a
   link-local address. MikroTik bridge host table (checked live via the
   Alienware, creds via credlib) shows the Alienware's ethernet MAC
-  (E4:B9:7A:E7:8E:AA) on **ether4, VID 1** — ether4 ("esx4-trunk-spare")
+  (<base-station-mac>) on **ether4, VID 1** — ether4 ("esx4-trunk-spare")
   is already pvid=1, i.e. already an untagged home-LAN port; **no switch
   change was needed or made**. The actual fault is on the Alienware: its
   netplan ethernet profile `netplan-enp111s0` has `ipv4.method:
