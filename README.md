@@ -6,7 +6,8 @@ you, and steer the physical kart around the room with the Quest Touch
 controllers. No Nintendo Switch involved.
 
 > Status: **working.** First VR drive achieved 29 December 2026. The cockpit
-> is at v3.7 and confirmed good on the real headset. Full project log,
+> scene is at v3.7, confirmed good on the real headset; v3.8 adds the HTTPS
+> route below, which drops the adb tether. Full project log,
 > including every failure along the way: [NOTES.md](NOTES.md)
 
 ![The VR cockpit at v2.3 — framed kart camera, instruments, and the steering wheel below the screen](images/quest-vr-cockpit-v23-2026-12-29.png)
@@ -88,10 +89,11 @@ kart ──Wi-Fi (OpenKart AP)──▶ base station PC running mk-live
 
 The base station runs stock mk-live. The Quest is only the cockpit.
 `serve.py` serves the cockpit page and proxies the kart video and status
-**from the same origin**, which turns out to matter (see below). The drive
-WebSocket goes direct — WebSocket has no same-origin rule. mk-live's
-deadman switch still applies throughout: if the browser goes quiet for
-0.6 seconds, the kart stops.
+**from the same origin**, which turns out to matter (see below). Over the adb route the drive
+WebSocket goes direct — WebSocket has no same-origin rule. Over HTTPS it
+cannot (a secure page may only open secure sockets), so serve.py relays
+it instead. mk-live's deadman switch still applies throughout: if the
+browser goes quiet for 0.6 seconds, the kart stops.
 
 ## How to use it
 
@@ -141,6 +143,33 @@ deadman switch still applies throughout: if the browser goes quiet for
    then tap **Enter VR**.
 5. Drive.
 
+### Serving it over HTTPS (no adb)
+
+adb is only in the steps above because WebXR needs a secure context,
+and the reverse makes the page count as localhost. Give the base
+station a name with a real certificate instead, and the headset needs
+no tether at all:
+
+1. Point a DNS name you control at the base station's LAN address.
+   (This project uses a public A record to a private address; it only
+   has to resolve on your own network.)
+2. Get a Let's Encrypt certificate for the name. With no inbound
+   access, use the DNS challenge — acme.sh in manual DNS mode works,
+   at the price of a manual renewal every few months.
+3. Start the server with the certificate:
+
+   ```
+   MKLIVE_PORT=9443 MKLIVE_CERT=fullchain.pem MKLIVE_KEY=key.pem python3 serve.py
+   ```
+
+4. Open `https://your-name:9443/` in Quest Browser and drive.
+
+The page derives every address from its own origin, and serve.py
+relays the drive WebSocket, because a secure page may only open wss
+sockets and mk-live does not speak TLS. On the project machine this
+route is live and verified from the server side; the adb route above
+remains as a fallback.
+
 ### Controls
 
 - **Right thumbstick left/right** — steer
@@ -171,8 +200,9 @@ command goes ACTIVE on the right thumbstick or trigger.
 
 ## Repository layout
 
-- `mock/` — the WebXR cockpit (`index.html`, v3.7) and `serve.py`, the
-  same-origin page/video/status server, plus the backdrop panorama.
+- `mock/` — the WebXR cockpit (`index.html`, v3.8) and `serve.py`, the
+  same-origin page/video/status/WebSocket server with optional HTTPS,
+  plus the backdrop panorama.
 - `test/` — the Quest 2 capability test page.
 - `NOTES.md` — the full project log, failures included. This is the source
   material for the blog post.

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>mk-live-quest — Mock WebXR Cockpit v3.7</title>
+<title>mk-live-quest — Mock WebXR Cockpit v3.8</title>
 <style>
   body { font-family: system-ui, sans-serif; margin: 0; min-height: 100vh;
          background: linear-gradient(180deg, #2b6cb0 0%, #63a4d6 34%, #7cb342 34.2%, #558b2f 100%);
@@ -39,7 +39,7 @@
 </head>
 <body>
 <div class="checker"></div>
-<h1>MARIO KART LIVE &mdash; VR COCKPIT <small>v3.7</small></h1>
+<h1>MARIO KART LIVE &mdash; VR COCKPIT <small>v3.8</small></h1>
 <p class="tag">Drive the real kart from inside the Quest.</p>
 <br>
 <button id="enter" disabled>Enter VR</button>
@@ -64,16 +64,21 @@
 // ---------------------------------------------------------------------------
 // Config: the cockpit page is served same-origin by serve.py on the
 // Alienware, which proxies /video.mjpg and /status from mk-live so the
-// canvases are not cross-origin tainted. The drive WebSocket goes direct
-// to mk-live (WebSocket has no same-origin restriction).
+// canvases are not cross-origin tainted, and relays /ws to mk-live's
+// drive WebSocket. All URLs follow the page's own scheme, so the same
+// page works over http (adb-reverse localhost) and over https (the
+// kart.virtu-al.net name, no adb). The ?host= override still points the
+// drive WebSocket somewhere else when given.
 // ---------------------------------------------------------------------------
 const params = new URLSearchParams(location.search);
-const HOST = params.get('host') || 'localhost:9000';
+const HOST = params.get('host') || location.host || 'localhost:9000';
 const PAGE_HOST = location.host || 'localhost:9002';
-const MJPEG_URL = 'http://' + PAGE_HOST + '/video.mjpg';
-const STATUS_URL = 'http://' + PAGE_HOST + '/status';
-const BACKDROP_URL = 'http://' + PAGE_HOST + '/backdrop';
-const WS_URL = 'ws://' + HOST + '/ws';
+const HTTP_SCHEME = location.protocol === 'https:' ? 'https' : 'http';
+const WS_SCHEME = location.protocol === 'https:' ? 'wss' : 'ws';
+const MJPEG_URL = HTTP_SCHEME + '://' + PAGE_HOST + '/video.mjpg';
+const STATUS_URL = HTTP_SCHEME + '://' + PAGE_HOST + '/status';
+const BACKDROP_URL = HTTP_SCHEME + '://' + PAGE_HOST + '/backdrop';
+const WS_URL = WS_SCHEME + '://' + HOST + '/ws';
 
 const logEl = document.getElementById('log');
 const dbgEl = document.getElementById('dbg');

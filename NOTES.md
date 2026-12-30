@@ -355,7 +355,7 @@ Full report: `~/workspace/research_notes/pi5-wifi-adapters-local-ap-mk-live-2026
   Diagnosis (voice call): ethernet link up at 1 Gb, but no DHCP — only a
   link-local address. MikroTik bridge host table (checked live via the
   Alienware, creds via credlib) shows the Alienware's ethernet MAC
-  (<base-station-mac>) on **ether4, VID 1** — ether4 ("esx4-trunk-spare")
+  (E4:B9:7A:E7:8E:AA) on **ether4, VID 1** — ether4 ("esx4-trunk-spare")
   is already pvid=1, i.e. already an untagged home-LAN port; **no switch
   change was needed or made**. The actual fault is on the Alienware: its
   netplan ethernet profile `netplan-enp111s0` has `ipv4.method:
@@ -1096,3 +1096,51 @@ Full report: `~/workspace/research_notes/pi5-wifi-adapters-local-ap-mk-live-2026
   audio stripped (`blog/quest-drive-evening-web.mp4`), uploaded as media
   5326, and added to draft 5323 in "The result", straight after the first
   video. The post is still a draft.
+
+- **2026-12-29 ~22:21 PT** — Repo update pushed. Alan approved working in the
+  cloned repo; three commits went up (cockpit v3.7 + serve.py + test page +
+  Pi scripts + these notes; the new README with screenshots and the drive
+  video; a scrub commit). Before pushing, the MikroTik address and the
+  Alienware's ethernet MAC were replaced with placeholders in
+  `pi/mtik_kart_remote.py`, and a second appearance of the MAC in these
+  notes was scrubbed the same way. The karts' own MAC addresses remain in
+  the pairing log — Alan was offered a scrub and chose to leave them.
+  The README's blog link points at the post's permalink, which goes live
+  when the draft is published. Push route: `gh auth login` device flow,
+  approved by Alan, then a plain HTTPS push (remote now at b7acd1a).
+  Verified afterwards: repo page 200, README images and the video resolve,
+  and GitHub Pages now serves the v3.7 cockpit (it was still v1 before).
+  The superseded `pi/README-tomorrow.md` staging note was not included.
+
+- **2026-12-30 ~08:05–08:14 PT** — No-adb route built: local HTTPS name.
+  Alan asked whether the cockpit could work without adb; adb was only
+  ever there to fake a secure context (localhost) for WebXR. Chosen
+  route: a real name with a publicly trusted certificate, resolved
+  locally. `kart.virtu-al.net` now has a public A record to the
+  Alienware's LAN address (192.168.0.44) at GoDaddy (saving it needed an
+  SMS identity check, Alan supplied the code). Certificate: Let's
+  Encrypt via acme.sh in manual DNS mode on the Alienware (ZeroSSL is
+  acme.sh's default now and demands an account email, so the CA was set
+  to Let's Encrypt explicitly); the TXT proof record was added in the
+  same GoDaddy session. Cert and key installed to
+  `~/mklive-mock/certs/` on the Alienware. **Renewal is manual** — the
+  certificate expires around 30 Mar 2027 and renewal means the same
+  dance with a fresh TXT value; full automation would need a GoDaddy
+  API key.
+  Code changes (cockpit v3.8): `serve.py` gained a `/ws` relay to
+  mk-live (an HTTPS page may only open wss:// sockets, and mk-live does
+  not speak TLS, so the page server is now the wss endpoint) plus
+  optional TLS via MKLIVE_CERT/MKLIVE_KEY and a MKLIVE_PORT setting.
+  `index.html` now derives every URL's scheme from the page's own, and
+  the drive WebSocket defaults to the page's own host (the relay),
+  keeping the `?host=` override for the adb flow. The HTTPS instance
+  runs on port 9443 alongside the HTTP one on 9002, which still serves
+  the adb flow.
+  Verified from the Alienware: the name resolves, curl validates the
+  certificate, page/status/backdrop/video all serve over HTTPS, the
+  WebSocket handshake through the relay returns 101 and behaves
+  identically to a direct connection (no telemetry frames either way
+  with the kart idle), and a headless Chrome screenshot of the entry
+  page over the HTTPS name shows v3.8 with the live kart picture and
+  the preview scene rendering. Still unproven: the Quest itself —
+  Alan's headset test is the decider, as always.
